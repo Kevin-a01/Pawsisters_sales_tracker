@@ -297,7 +297,7 @@ function SalesTracker() {
       <div className="p-2 lg:flex lg:flex-col lg:justify-center ">
         <div className="flex justify-between items-center pb-8">
           <button
-            className="border border-transparent p-2 bg-[#FCD4DF] font-medium rounded-xl shadow-2xl cursor-pointer"
+            className="border border-transparent p-2 bg-[#FCD4DF] font-medium rounded-xl shadow-xl cursor-pointer "
             onClick={handleStoreClick}
             disabled={isStoring}
           >
@@ -305,7 +305,7 @@ function SalesTracker() {
           </button>
           <Link
             to="/add-product"
-            className="border border-transparent p-2 bg-[#FCD4DF] font-medium rounded-xl shadow-2xl "
+            className="border border-transparent p-2 bg-[#FCD4DF] font-medium rounded-xl shadow-xl "
           >
             Lägg till produkt
           </Link>
