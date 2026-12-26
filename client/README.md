@@ -18,12 +18,12 @@ Vanlig utveckling: starta din befintliga backend på port 5000 och kör
 `npm run dev` i client. Använd en separat testdatabas eftersom en Git-branch
 inte skiljer databaser åt.
 
-För att prova försäljningsvyerna och kalendern utan databas:
+För att prova försäljningsvyerna, kalendern och Inventory utan databas:
 
 1. I client, kör `node scripts/mock-sales-api.mjs`.
 2. I en annan terminal i client, kör `npm run dev -- --mode sales-demo`.
-3. Öppna /sales-tracker eller / för kalendern. Demoläget använder endast lokal
-   testdata för försäljningsvyerna och kalendern. Inventory ingår inte i demot.
+3. Öppna /sales-tracker, / för kalendern eller /inventory. Demoläget använder
+   endast lokal testdata för alla tre vyerna.
    Testdatan återställs när mockservern startas om.
 
 Inga nya backend-endpoints har införts. Den befintliga backend har ingen
@@ -36,3 +36,8 @@ Observera att arkiveringsendpointen raderar alla aktiva produkter. Frontend
 kontrollerar före arkivering att produkterna motsvarar hela den aktiva listan
 och låter användaren välja ett enda målkonvent. Kontrollen är inte en
 transaktion i databasen; en atomicitetslösning kräver en backendändring.
+
+Inventory-demot stöder produktbilder (JPG/PNG), skapande, pris- och antaländring
+samt borttagning. Bilder sparas tillfälligt i testserverns minne, inte i Cloudinary.
+Lagersaldot minskar vid en demoförsäljning med matchande produktnamn, som i den
+befintliga backend.
