@@ -1,40 +1,64 @@
 
 const express = require('express');
 const router = express.Router();
-const { Pool } = require('pg');
 const pool = require('../db');
 
 router.post('/', async (req, res) => {
-  try {
-    let { product, price, payment, conId, maker } = req.body;
+  const { product, price, payment, conId, maker } = req.body || {};
 
-    if (!product || !price || !payment || !maker) {
-      return res.status(400).json({ error: "Missing required fields" });
+  if (!product || !price || !payment || !maker) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  let client;
+  let discardClient = false;
+
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+
+    // Keep the convention open until this sale has committed. Archiving takes
+    // FOR UPDATE on the same row, so a sale cannot use a just-closed convention.
+    if (conId) {
+      const conventionResult = await client.query(
+        'SELECT id FROM cons WHERE id = $1 AND is_completed = FALSE FOR KEY SHARE',
+        [conId]
+      );
+      if (!conventionResult.rows.length) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: "Convention is no longer active" });
+      }
     }
 
-    const result = await pool.query(
-      'INSERT INTO products (product, price, payment, conId , maker) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+    const result = await client.query(
+      'INSERT INTO products (product, price, payment, conId, maker) VALUES ($1, $2, $3, $4, $5) RETURNING id',
       [product, price, payment, conId || null, maker]
     );
 
-    const productName = typeof product === 'string' ? product : product.name
-    console.log("Reducing quantity for:",productName);
-    
+    const productName = typeof product === 'string' ? product : product.name;
+    await client.query(
+      `UPDATE inventory
+       SET quantity = quantity - 1
+       WHERE TRIM(LOWER(name)) = TRIM(LOWER($1)) AND quantity > 0
+       RETURNING *`,
+      [productName]
+    );
 
-    await pool.query(`
-      UPDATE inventory
-      SET quantity = quantity - 1
-      WHERE TRIM(LOWER(name)) = TRIM(LOWER($1)) AND quantity > 0
-      RETURNING *
-      `, [productName]);
-
-    console.log("Product inserted, ID:", result.rows[0].id);
-    res.status(201).json({ productId: result.rows[0].id });
-
+    await client.query('COMMIT');
+    return res.status(201).json({ productId: result.rows[0].id });
   } catch (error) {
-
-    console.error('Error adding product:', error);
-    res.status(500).json({ error: 'Failed to add product' });
+    if (client) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        discardClient = true;
+        console.error("Error rolling back sale:", rollbackError);
+      }
+    }
+    console.error("Error adding product:", error);
+    return res.status(500).json({ error: "Failed to add product" });
+  } finally {
+    if (client) client.release(discardClient);
   }
 });
 

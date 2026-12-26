@@ -3,115 +3,131 @@ const router = express.Router();
 const pool = require('../db');
 
 
+// Archive the selected sales and remove them as one database operation.
 router.post('/store', async (req, res) => {
-  try {
-    const { conId, products, conTitle, conDate } = req.body;
+  const { conId, products, conTitle, conDate } = req.body || {};
 
-
-    if (!conId || !products || products.length === 0) {
-      console.error('❌ Missing conId or products in request body');
-      return res.status(400).json({ error: "Missing conId or products" });
-    }
-
-    let title = conTitle;
-
-
-    if (!title) {
-      const storedConResult = await pool.query(`
-        SELECT title FROM stored_products WHERE "conId" = $1 LIMIT 1
-        `, [conId]
-      );
-      if (storedConResult.rows.length > 0) {
-        title = storedConResult.rows[0].title;
-      } else {
-
-        title = "Con..."
-
-      }
-      if (!title) {
-        title = "Con...";
-      }
-
-    }
-    let date;
-    try {
-      date = conDate ? new Date(conDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
-    } catch (err) {
-      console.error('Invalid date format for conDate', conDate);
-      date = new Date().toISOString().split('T')[0];
-
-
-    }
-
-
-    console.log(`Using convention: ${title}, Date: ${date}`);
-
-
-
-
-
-
-
-    // Insert query for storing products
-    const insertStmt = `
-      INSERT INTO stored_products ("productId", "conId", title, date, product, price, payment, maker, end_date)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-    `;
-
-    // Iterate over the products array and store each product
-    for (let product of products) {
-      const { productId, price, payment } = product;
-
-      // Fetch product name by productId
-      const productResult = await pool.query("SELECT product, maker FROM products WHERE id = $1", [productId]);
-
-      if (!productResult.rows.length) {
-        console.error(`❌ Product not found for ID: ${productId}`);
-        return res.status(404).json({ error: `Product not found for ID: ${productId}` });
-      }
-
-      const productName = productResult.rows[0].product;
-      const maker = productResult.rows[0].maker;
-
-      // Validate required fields in the product object
-      if (!productId || !productName || !price || !payment || !maker) {
-        console.error("❌ Missing required fields in product:", product);
-        return res.status(400).json({ error: "Missing required fields in product" });
-      }
-
-      // Insert the product into the stored_products table
-      await pool.query(insertStmt, [productId, conId, title, conDate, productName, price, payment, maker, date]);
-      console.log(`✅ Product ID ${productId} stored successfully`);
-
-      await pool.query('UPDATE stored_products SET end_date = $1 WHERE "conId" = $2', [
-        date, conId
-      ])
-    }
-
-
-
-
-    const deleteAllResult = await pool.query("DELETE FROM products");
-    console.log(`Deleted ${deleteAllResult.rowCount} rows from products`);
-
-
-
-
-    // Delete the con from the cons table based on the provided conId
-    console.log(`Cleaning up: deleting con with conId = ${conId}`);
-    const deleteConsResult = await pool.query("DELETE FROM cons WHERE id = $1", [conId]);
-    console.log(`Deleted ${deleteConsResult.rowCount} rows from cons`);
-
-    console.log(`Deleted ${deleteConsResult.rowCount} rows from cons`);
-
-    res.status(201).json({ message: "Produkter har lagrats" });
-  } catch (error) {
-    // Log the error and return an appropriate response
-    console.error("Error storing products:", error);
-    res.status(500).json({ error: "Internal Server Error", details: error.message });
+  if (!conId || !Array.isArray(products) || products.length === 0) {
+    return res.status(400).json({ error: "Missing conId or products" });
   }
 
+  const destinationId = Number(conId);
+  const productIds = products.map((product) => Number(product?.productId));
 
+  if (!Number.isSafeInteger(destinationId) || destinationId <= 0 ||
+      productIds.some((id) => !Number.isSafeInteger(id) || id <= 0) ||
+      new Set(productIds).size !== productIds.length) {
+    return res.status(400).json({ error: "Invalid or duplicate IDs" });
+  }
+
+  let date;
+  try {
+    date = conDate
+      ? new Date(conDate).toISOString().split('T')[0]
+      : new Date().toISOString().split('T')[0];
+  } catch {
+    return res.status(400).json({ error: "Invalid convention date" });
+  }
+
+  let client;
+  let discardClient = false;
+
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+
+    // Serialize closing this convention with new sales for the same convention.
+    // A previous convention may exist only in stored_products.
+    const conventionResult = await client.query(
+      'SELECT id, title FROM cons WHERE id = $1 FOR UPDATE',
+      [destinationId]
+    );
+
+    let title = conTitle || conventionResult.rows[0]?.title;
+    if (!title) {
+      const storedConResult = await client.query(
+        'SELECT title FROM stored_products WHERE "conId" = $1 LIMIT 1',
+        [destinationId]
+      );
+      title = storedConResult.rows[0]?.title || "Con...";
+    }
+
+    // Lock the exact sales being archived. Use their database values, not the
+    // price and payment sent by the browser.
+    const productResult = await client.query(
+      'SELECT id, product, price, payment, maker FROM products WHERE id = ANY($1) ORDER BY id FOR UPDATE',
+      [productIds]
+    );
+
+    if (productResult.rows.length !== productIds.length) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        error: "The active sales have changed. Refresh and try again."
+      });
+    }
+
+    if (productResult.rows.some((sale) =>
+      !sale.product || sale.price == null || !sale.payment || !sale.maker
+    )) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: "Missing required fields in product" });
+    }
+
+    for (const sale of productResult.rows) {
+      await client.query(
+        `INSERT INTO stored_products ("productId", "conId", title, date, product, price, payment, maker, end_date)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [sale.id, destinationId, title, date, sale.product, sale.price, sale.payment, sale.maker, date]
+      );
+    }
+
+    await client.query(
+      'UPDATE stored_products SET end_date = $1 WHERE "conId" = $2',
+      [date, destinationId]
+    );
+
+    // Never delete a sale that was not included in this archive.
+    const deleted = await client.query(
+      'DELETE FROM products WHERE id = ANY($1)',
+      [productIds]
+    );
+    if (deleted.rowCount !== productIds.length) {
+      throw new Error("Not all archived sales could be removed");
+    }
+
+    // A successful archive closes the active convention as before. If a
+    // concurrent sale arrived before we obtained the convention lock, abort
+    // the whole archive instead of closing a convention with unsaved sales.
+    const closed = await client.query(
+      `DELETE FROM cons
+       WHERE id = $1
+         AND NOT EXISTS (SELECT 1 FROM products WHERE conid = $1)`,
+      [destinationId]
+    );
+
+    if (conventionResult.rows.length && closed.rowCount !== 1) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        error: "New sales have been registered. Refresh and archive again."
+      });
+    }
+
+    await client.query('COMMIT');
+    return res.status(201).json({ message: "Produkter har lagrats" });
+  } catch (error) {
+    if (client) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        discardClient = true;
+        console.error("Error rolling back archive:", rollbackError);
+      }
+    }
+    console.error("Error storing products:", error);
+    return res.status(500).json({ error: "Internal Server Error" });
+  } finally {
+    if (client) client.release(discardClient);
+  }
 });
 
 router.get('/', async (req, res) => {
