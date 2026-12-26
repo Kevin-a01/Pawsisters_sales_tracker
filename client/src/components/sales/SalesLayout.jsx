@@ -47,7 +47,8 @@ export default function SalesLayout({ children, section = "sales" }) {
               const selected =
                 (i === 0 && section === "sales") ||
                 (i === 1 && section === "archive") ||
-                (i === 2 && section === "calendar");
+                (i === 2 && section === "calendar") ||
+                (i === 3 && section === "inventory");
               return (
                 <NavLink
                   key={to}
