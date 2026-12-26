@@ -10,3 +10,29 @@ Currently, two official plugins are available:
 ## Expanding the ESLint configuration
 
 If you are developing a production application, we recommend using TypeScript and enable type-aware lint rules. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+
+
+## Testa den nya Sales Tracker-designen
+
+Vanlig utveckling: starta din befintliga backend på port 5000 och kör
+`npm run dev` i client. Använd en separat testdatabas eftersom en Git-branch
+inte skiljer databaser åt.
+
+För att prova försäljningsvyerna utan databas:
+
+1. I client, kör `node scripts/mock-sales-api.mjs`.
+2. I en annan terminal i client, kör `npm run dev -- --mode sales-demo`.
+3. Öppna /sales-tracker. Demoläget använder endast lokal testdata för de nya
+   försäljningsvyerna. Kalender och inventory ingår inte i demot.
+   Testdatan återställs när mockservern startas om.
+
+Inga nya backend-endpoints har införts. Den befintliga backend har ingen
+uppdateringsroute för enskilda produkter. Därför finns inte redigering i den
+nya listan; registrering, borttagning och arkivering finns kvar. Flera valda
+betalsätt sparas som tidigare och summeras separat för att inte räkna samma
+pris flera gånger. T-M delas 50/50 (ett eventuellt udda öre läggs på T).
+
+Observera att arkiveringsendpointen raderar alla aktiva produkter. Frontend
+kontrollerar före arkivering att produkterna motsvarar hela den aktiva listan
+och låter användaren välja ett enda målkonvent. Kontrollen är inte en
+transaktion i databasen; en atomicitetslösning kräver en backendändring.

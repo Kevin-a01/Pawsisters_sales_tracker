@@ -1,381 +1,57 @@
 import { useEffect, useState } from "react";
-import { data, Form, useParams } from "react-router-dom";
-import { useNavigate } from "react-router-dom";
-import {
-  PieChart,
-  Pie,
-  Cell,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-} from "recharts";
-import BurgerMenu from "../components/BurgerMenu";
-import BackToTopButton from "../components/BackToTopButton";
-import { Link } from "react-router-dom";
-import GoBackButton from "../components/goBackButton";
+import { Link, useParams } from "react-router-dom";
+import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import { HeartHandshake } from "lucide-react";
+import SalesLayout, { panel, secondary } from "../components/sales/SalesLayout";
+import SalesSummary from "../components/sales/SalesSummary";
+import SalesList from "../components/sales/SalesList";
+import PaymentSummary from "../components/sales/PaymentSummary";
+import { salesRequest } from "../components/sales/salesApi";
+import { money, sumSales, dateKey } from "../components/sales/salesUtils";
 
-function SalesDetail() {
+const COLORS = ["#d99ab8", "#b7a3d8", "#e7bb97", "#a5c9b4", "#F4538B"];
+
+export default function SalesDetail() {
   const { conId } = useParams();
-  const navigate = useNavigate();
-  const [conTitle, setConTitle] = useState("");
   const [sales, setSales] = useState([]);
-  const [totalRevenue, setTotalRevenue] = useState(0);
-  const [filterMaker, setFilterMaker] = useState("");
-  const [filterPayment, setFilterPayment] = useState("");
-  const [filterDate, setFilterDate] = useState("");
   const [topProducts, setTopProducts] = useState([]);
-
-  const COLORS = ["#FF69B4", "#FFB6C1", "#FFC0CB", "#DB7093", "#FF1493"];
-
-  const API_BASE_URL = import.meta.env.PROD
-    ? "https://pawsisterssalestracker-production-529b.up.railway.app"
-    : "http://localhost:5000";
-
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [chartError, setChartError] = useState(false);
+  const conTitle = sales[0]?.title || "Försäljningsdetaljer";
+  useEffect(() => { document.title = `Pawsisters – ${conTitle}`; }, [conTitle]);
   useEffect(() => {
-    const fetchSales = async () => {
-      try {
-        const response = await fetch(
-          `${API_BASE_URL}/api/stored_products/${conId}`,
-        );
-        if (!response.ok) {
-          throw new Error("Failed to fetch sales data");
-        }
-        const data = await response.json();
-
-        setSales(data);
-
-        if (data.length > 0) {
-          setConTitle(data[0].title);
-        }
-
-        const total = data.reduce((sum, sale) => sum + Number(sale.price), 0);
-        setTotalRevenue(total);
-      } catch (error) {
-        console.error("Error fetching sales data", error);
-      }
-    };
-
-    fetchSales();
+    let cancelled = false;
+    setLoading(true); setError(""); setChartError(false); setSales([]); setTopProducts([]);
+    salesRequest(`/stored_products/${conId}`).then(data => {
+      if (!cancelled) setSales(data);
+    }).catch(() => { if (!cancelled) setError("Kunde inte hämta försäljningsdata."); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    salesRequest(`/stored_products/top-products/${conId}`).then(data => {
+      if (!cancelled) setTopProducts(data.map(item => ({...item,total_sold:Number(item.total_sold)})));
+    }).catch(() => { if (!cancelled) setChartError(true); });
+    return () => { cancelled = true; };
   }, [conId]);
+  const dates = sales.map(s => dateKey(s.date)).filter(Boolean).sort();
+  const endDate = sales.map(s => dateKey(s.end_date) || dateKey(s.date)).filter(Boolean).sort().at(-1);
 
-  useEffect(() => {
-    const fetchTopProducts = async () => {
-      try {
-        const response = await fetch(
-          `${API_BASE_URL}/api/stored_products/top-products/${conId}`,
-        );
-
-        if (!response.ok) {
-          throw new Error("Error fetching top products");
-        }
-        const data = await response.json();
-
-        const parsed = data.map((item) => ({
-          ...item,
-          total_sold: Number(item.total_sold),
-        }));
-        setTopProducts(parsed);
-      } catch (err) {
-        console.error("Error fetching top products", err);
-      }
-    };
-
-    fetchTopProducts();
-  }, [conId]);
-
-  useEffect(() => {
-    document.title = `Detaljer för ${conTitle}`;
-  });
-
-  const handleDelete = async () => {
-    /* const password = prompt("Ange lösenord för att ta bort försäljningsdata:");
-
-        if(!password) {
-            alert("Lösenord krävs.")
-            return;
-        } */
-
-    const confirmDelete = window.confirm(
-      "Är du säker att du vill ta bort all försäljningsdata?",
-    );
-    if (!confirmDelete) return;
-
-    try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/stored_products/${conId}`,
-        {
-          method: "DELETE",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          /* body: JSON.stringify({password}), */
-        },
-      );
-
-      if (!response.ok) {
-        throw new Error("Failed to delete sales data");
-      }
-
-      alert("Försäljningsdata borttagen!");
-      setSales([]);
-      setTotalRevenue(0);
-      navigate("/sales-tracker");
-    } catch (error) {
-      console.error("Error deleting sales data:", error);
-      alert("Misslyckades att ta bort försäljningsdata.");
-    }
-  };
-
-  const uniqueDates = [...new Set(sales.map((sale) => sale.date))];
-
-  const filteredSales = sales.filter((sale) => {
-    const pay = sale.payment?.toLowerCase() ?? "";
-    const maker = sale.maker?.toLowerCase() ?? "";
-
-    const payMatch = filterPayment ? pay === filterPayment.toLowerCase() : true;
-
-    const makerMatch = filterMaker ? maker === filterMaker.toLowerCase() : true;
-
-    const dateMatch = filterDate ? sale.date === filterDate : true;
-
-    return payMatch && makerMatch && dateMatch;
-  });
-
-  const groupedSales = filteredSales.reduce((acc, sale) => {
-    const date = sale.date;
-    if (!acc[date]) {
-      acc[date] = [];
-    }
-
-    acc[date].push(sale);
-    return acc;
-  }, {});
-
-  const customLabel = (entry) => {
-    const maxLenght = 10;
-    const name =
-      entry.product.length > maxLenght
-        ? entry.product.slice(0, maxLenght) + "..."
-        : entry.product;
-    return `${name}`;
-  };
-
-  const customProcent = ({
-    percent,
-    cx,
-    cy,
-    midAngle,
-    innerRadius,
-    outerRadius,
-    index,
-  }) => {
-    const RADIAN = Math.PI / 180;
-    const radius = innerRadius + (outerRadius - innerRadius) / 2;
-    const x = cx + radius * Math.cos(-midAngle * RADIAN);
-    const y = cy + radius * Math.sin(-midAngle * RADIAN);
-
-    const procent = (percent * 100).toFixed(0);
-    return (
-      <text
-        x={x}
-        y={y}
-        fill="black"
-        textAnchor="middle"
-        dominantBaseline="central"
-        fontSize={12}
-      >
-        {`${procent}%`}
-      </text>
-    );
-  };
-
-  return (
-    <>
-      <BurgerMenu />
-      <GoBackButton />
-      <div className="p-3">
-        <h1 className="text-2xl lg:text-3xl text-center font-bold font-mono text-pink-300">
-          Försäljning för {conTitle}
-        </h1>
-        <div className="flex mt-5 flex-col justify-center items-center gap-2">
-          <div className="mb-3">
-            <label className=" font-medium mt-1 text-xl mr-2">
-              Filtrera efter betalning.
-            </label>
-            <select
-              className="border-2 p-2 focus:outline-none focus:ring-0 focus:border-pink-300 appearance-none rounded-xl border-pink-300 text-lg"
-              value={filterPayment}
-              onChange={(e) => setFilterPayment(e.target.value)}
-            >
-              <option value="">Alla betalningar</option>
-              <option value="Swish">Swish</option>
-              <option value="Kort">Kort</option>
-              <option value="Kontant">Kontant</option>
-            </select>
-          </div>
-
-          <div className=" mt-2 gap-10">
-            <label className="text-xl font-medium mr-5">Filtrera Datum.</label>
-
-            <select
-              className="border-2 p-2 text-lg focus:outline-none focus:ring-0 focus:border-pink-300 appearance-none rounded-xl border-pink-300"
-              value={filterDate}
-              onChange={(e) => setFilterDate(e.target.value)}
-            >
-              <option value="">Alla Dagar</option>
-              {uniqueDates.map((uniqDate) => (
-                <option className="" key={uniqDate} value={uniqDate}>
-                  {uniqDate}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className=" mt-4">
-            <label className="mr-2 font-medium mt-1 text-xl">
-              Filtrera efter skapare.
-            </label>
-
-            <select
-              className="border-2 p-2 focus:outline-none focus:ring-0 focus:border-pink-300 appearance-none rounded-xl border-pink-300 text-lg "
-              onChange={(e) => setFilterMaker(e.target.value)}
-              value={filterMaker}
-            >
-              <option value="">Alla</option>
-
-              <option value="T">T</option>
-
-              <option value="M">M</option>
-
-              <option value="T-M">T-M</option>
-            </select>
-          </div>
-        </div>
-
-        <div>
-          <h2 className="text-2xl font-medium mt-4 mb-1 text-pink-400">
-            Total försäljning:{" "}
-            {filteredSales.reduce((sum, sale) => sum + Number(sale.price), 0)}kr
-          </h2>
-
-          <h2 className="text-lg font-medium mt-5 mb-1 text-purple-500">
-            Total beskattning:{" "}
-            {filteredSales.reduce(
-              (sum, sale) => sum + Number(sale.price * 0.3),
-              0,
-            )}
-            kr
-          </h2>
-        </div>
-
-        {filteredSales.length === 0 ? (
-          <p className="text-xl text-center py-5 font-medium">
-            Ingen matchingar!
-          </p>
-        ) : (
-          <>
-            {Object.entries(groupedSales).map(([date, salesDate]) => (
-              <div key={date} className="mb-6 mt-5">
-                <h3 className="text-xl text-pink-400">Sales för: {date}</h3>
-                <table className="w-full border-collapse mt-4">
-                  <thead>
-                    <tr className="text-center font-medium text-lg">
-                      <td className=" border  border-pink-300 p-2">Produkt</td>
-
-                      <td className=" border border-pink-300 p-2">Maker</td>
-
-                      <td className=" border  border-pink-300 p-2">Pris</td>
-
-                      <td className=" border  border-pink-300 p-2">
-                        Betalning
-                      </td>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {salesDate.map((sale) => (
-                      <tr key={sale.id}>
-                        <td className="border text-sm border-pink-300 p-2 text-center">
-                          {sale.product}
-                        </td>
-
-                        <td className="border text-sm border-pink-300 p-2 text-center">
-                          {sale.maker}
-                        </td>
-
-                        <td className="border text-sm border-pink-300 p-2 text-center">
-                          {sale.price} kr
-                        </td>
-
-                        <td className="border text-sm border-pink-300 p-2 text-center">
-                          {sale.payment}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ))}
-          </>
-        )}
-
-        <div className="recharts-no-outline">
-          <h3 className="text-2xl text-center mt-5">Topp 5 sålda produkter</h3>
-          <ResponsiveContainer width="100%" height={315}>
-            <PieChart className="mt-5 mb-5">
-              <Pie
-                data={topProducts}
-                dataKey="total_sold"
-                nameKey="product"
-                cx="50%"
-                cy="50%"
-                outerRadius={90}
-                label={customLabel}
-              >
-                {topProducts.map((entry, index) => (
-                  <Cell
-                    key={`cell-${index}`}
-                    fill={COLORS[index % COLORS.length]}
-                  />
-                ))}
-              </Pie>
-
-              <Pie
-                data={topProducts}
-                dataKey="total_sold"
-                nameKey="product"
-                cx="50%"
-                cy="50%"
-                outerRadius={90}
-                label={customProcent}
-                legendType="none"
-                labelLine={false}
-              >
-                {topProducts.map((entry, index) => (
-                  <Cell
-                    key={`cell-${index}`}
-                    fill={COLORS[index % COLORS.length]}
-                  />
-                ))}
-              </Pie>
-              <Tooltip />
-              <Legend />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-        <div className="flex flex-col">
-          {sales.length > 0 && (
-            <button
-              className="text-md w-5/12 lg:w-1/6 font-bold mt-2 border p-2 rounded-xl border-pink-400 bg-pink-400 hidden"
-              onClick={handleDelete}
-            >
-              Ta bort Detalj Data
-            </button>
-          )}
+  return <SalesLayout section="archive">
+    <Link to="/sales-archive" className={secondary + " mb-5"}>Tillbaka till lagring</Link>
+    {loading ? <p role="status" className={panel}>Laddar försäljning…</p> : error ? <p role="alert" className={panel}>{error}</p> : <>
+      <h1 className="text-3xl font-bold tracking-tight">{conTitle}</h1>
+      <p className="mb-6 mt-2 text-sm text-[#986c84]">{dates[0]}{endDate && endDate!==dates[0] ? " – "+endDate : ""} · {sales.length} produkter</p>
+      <SalesSummary sales={sales}/>
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+        <SalesList key={conId} sales={sales} archived/>
+        <div className="space-y-5">
+          <PaymentSummary sales={sales}/>
+          <div className="rounded-2xl bg-[#e2f1e7] p-4 text-[#507e66]"><div className="flex items-center gap-2 font-semibold"><HeartHandshake size={20}/> Gemensam försäljning · T-M</div><p className="mt-2 text-xl font-bold">{money(sumSales(sales.filter(s=>s.maker==="T-M")))}</p><p className="mt-1 text-xs">Inkluderat i respektive makers totalsumma, delat 50/50.</p></div>
+          <section className={panel}>
+            <h2 className="text-lg font-bold text-[#86546e]">Topp 5 sålda produkter</h2>
+            {chartError ? <p className="mt-3 text-sm">Kunde inte hämta statistik.</p> : topProducts.length === 0 ? <p className="mt-3 text-sm">Ingen statistik ännu.</p> : <div className="mt-3 h-64 min-w-0"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie dataKey="total_sold" nameKey="product" data={topProducts} innerRadius={45} outerRadius={80} paddingAngle={3}>{topProducts.map((item,i)=><Cell key={item.product} fill={COLORS[i%COLORS.length]} />)}</Pie><Tooltip formatter={value => [value,"Sålda"]}/><Legend/></PieChart></ResponsiveContainer></div>}
+          </section>
         </div>
       </div>
-      <BackToTopButton />
-    </>
-  );
+    </>}
+  </SalesLayout>;
 }
-
-export default SalesDetail;
