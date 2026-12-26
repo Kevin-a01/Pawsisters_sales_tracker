@@ -1,0 +1,35 @@
+// The demo mode uses a separate, local in-memory API, never Railway.
+const API_BASE_URL = import.meta.env.MODE === "sales-demo"
+  ? "http://127.0.0.1:5055"
+  : import.meta.env.PROD
+    ? "https://pawsisterssalestracker-production-529b.up.railway.app"
+    : "http://localhost:5000";
+
+export async function salesRequest(path, options = {}) {
+  const response = await fetch(`${API_BASE_URL}/api${path}`, options);
+  if (!response.ok) throw new Error(`API-fel (${response.status})`);
+  return response.json();
+}
+
+export const jsonRequest = (method, body) => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+const storagePrefix = import.meta.env.MODE === "sales-demo" ? "demo:" : "";
+
+export function rememberConvention(id, title) {
+  if (id != null && id !== "none") {
+    localStorage.setItem(storagePrefix + "conId", String(id));
+    localStorage.setItem(storagePrefix + "conTitle", title || "");
+  } else {
+    localStorage.removeItem(storagePrefix + "conId");
+    localStorage.removeItem(storagePrefix + "conTitle");
+  }
+}
+
+export const getConvention = () => ({
+  id: localStorage.getItem(storagePrefix + "conId"),
+  title: localStorage.getItem(storagePrefix + "conTitle") || "",
+});

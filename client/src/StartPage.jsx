@@ -1,11 +1,10 @@
-import BurgerMenu from "./components/BurgerMenu";
 import Calender from "./components/Calender";
+import SalesLayout from "./components/sales/SalesLayout";
 
 export default function StartPage() {
   return (
-    <>
-      <BurgerMenu />
+    <SalesLayout section="calendar">
       <Calender />
-    </>
+    </SalesLayout>
   );
 }

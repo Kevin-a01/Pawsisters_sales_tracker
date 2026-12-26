@@ -1,233 +1,120 @@
-import { Link, useParams } from "react-router-dom";
-import BurgerMenu from "../components/BurgerMenu";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import React from "react";
-import dayjs from "dayjs";
+import { Link, useParams } from "react-router-dom";
+import { CalendarHeart, Check, ClipboardList, Heart, Plus, Trash2 } from "lucide-react";
+import SalesLayout, { panel, primary, secondary } from "../components/sales/SalesLayout";
+import { calendarLink, dayTitle } from "../components/calendar/calendarUtils";
+import { deleteEvent, getDayEvents, getDayTasks, removeDayTasks, removeTask, toggleTask } from "../components/calendar/calendarApi";
+
 export default function CalendarDetailPage() {
-  const API_BASE_URL = import.meta.env.PROD
-    ? "https://pawsisterssalestracker-production-529b.up.railway.app"
-    : "http://localhost:5000";
-
   const { date } = useParams();
-
-  const [details, setDetails] = useState(null);
-  const [task, setTask] = useState(null);
-
-  useEffect(() => {
-    if (!date) return;
-
-    const fetchDetails = async () => {
-      try {
-        const res = await fetch(
-          `${API_BASE_URL}/api/calendar/details?date=${date}`
-        );
-        const data = await res.json();
-        setDetails(data);
-      } catch (error) {
-        console.error(`Error fetching details for ${date}`);
-      }
-    };
-
-    fetchDetails();
-  }, [date]);
+  const [events, setEvents] = useState([]);
+  const [tasks, setTasks] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [mutationError, setMutationError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    const fetchTasks = async (date) => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/api/tasks/${date}`);
-        const data = await res.json();
-        console.log("Task API response:", data);
+    let cancelled = false;
+    setLoading(true);
+    setError("");
+    setMutationError("");
+    setEvents([]);
+    setTasks([]);
+    Promise.all([getDayEvents(date), getDayTasks(date)])
+      .then(([eventData, taskData]) => { if (!cancelled) { setEvents(eventData); setTasks(taskData); } })
+      .catch(() => { if (!cancelled) setError("Kunde inte hämta event och checklista."); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [date, retry]);
+  const title = dayTitle(date);
+  useEffect(() => { document.title = `Pawsisters – ${title}`; }, [title]);
+  const complete = tasks.filter(task => task.completed).length;
 
-        setTask(data.task || []);
-      } catch (err) {
-        console.error("Error fetching tasks", err);
-      }
-    };
-
-    fetchTasks(date);
-  }, [date]);
-
-  const navigate = useNavigate();
-
-  const handleDelete = async (id) => {
-    console.log("Details i handleDelete:", details);
-
-    if (!details || !Array.isArray(details) || details.length === 0) {
-      alert("Inga detaljer att ta bort!");
-      return;
-    }
-
-    const confirmed = confirm("Är du säker att du vill ta bort detta event?");
-
-    if (!confirmed) return;
-
+  async function handleDeleteEvent(id) {
+    const isLast = events.length === 1;
+    const message = isLast
+      ? "Ta bort det sista eventet? Alla uppgifter för dagen kommer också att tas bort."
+      : "Vill du ta bort det här eventet?";
+    if (busy || !window.confirm(message)) return;
+    setBusy(true);
+    setMutationError("");
     try {
-      const res = await fetch(`${API_BASE_URL}/api/calendar/${id}`, {
-        method: "DELETE",
-      });
-
-      if (res.ok) {
-        alert("Event borttaget");
-
-        const deleteTask = await fetch(
-          `${API_BASE_URL}/api/tasks/date/${date}`,
-          {
-            method: "DELETE",
-          }
-        );
-
-        if (!deleteTask.ok) {
-          console.warn("Event raderat men inte checklistan");
-        }
-
-        setDetails((prev) => prev.filter((event) => event.id !== id));
-        setTask([]);
-      } else {
-        alert("Något gick fel vid raderingen av event");
+      await deleteEvent(id);
+      setEvents(previous => previous.filter(event => event.id !== id));
+      // Tasks belong to the date, not the individual event. Preserve them if
+      // any other event remains; retain the old cleanup when deleting the last.
+      if (isLast) {
+        try {
+          await removeDayTasks(date);
+          setTasks([]);
+        } catch { setMutationError("Eventet togs bort, men checklistan kunde inte rensas."); }
       }
-    } catch (err) {
-      console.error("Fel vid borttagning", err);
-    }
+    } catch { setMutationError("Eventet kunde inte tas bort."); }
+    finally { setBusy(false); }
+  }
 
-    navigate("/");
-  };
-
-  const toggleTask = async (taskItem) => {
+  async function handleToggle(task) {
+    if (busy) return;
+    setBusy(true);
+    setMutationError("");
     try {
-      const res = await fetch(`${API_BASE_URL}/api/tasks/${taskItem.task_id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ completed: !taskItem.completed }),
-      });
+      const updated = await toggleTask(task.task_id, !task.completed);
+      if (!updated.task) throw new Error("Missing task");
+      setTasks(previous => previous.map(item => item.task_id === task.task_id ? updated.task : item));
+    } catch { setMutationError("Uppgiften kunde inte uppdateras."); }
+    finally { setBusy(false); }
+  }
 
-      if (res.ok) {
-        const updatedTask = await res.json();
-        setTask((prev) =>
-          prev.map((t) =>
-            t.task_id === taskItem.task_id ? updatedTask.task : t
-          )
-        );
-      } else {
-        console.error("Misslyckades att uppdatera uppgift");
-      }
-    } catch (err) {
-      console.error("Fel vid uppdatering av task", err);
-    }
-  };
-
-  const deleteTasks = async (taskItem) => {
-    const confirmed = confirm("Är du säker att du vill ta bort denna uppgift");
-
-    if (!confirmed) {
-      return;
-    }
-
+  async function handleDeleteTask(task) {
+    if (busy || !window.confirm("Vill du ta bort den här uppgiften?")) return;
+    setBusy(true);
+    setMutationError("");
     try {
-      const res = await fetch(`${API_BASE_URL}/api/tasks/${taskItem.task_id}`, {
-        method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-        },
-      });
+      await removeTask(task.task_id);
+      setTasks(previous => previous.filter(item => item.task_id !== task.task_id));
+    } catch { setMutationError("Uppgiften kunde inte tas bort."); }
+    finally { setBusy(false); }
+  }
 
-      if (!res.ok) {
-        throw new Error("Något gick fel vid radering av uppgift.");
-      }
+  return <SalesLayout section="calendar">
+    <Link to={calendarLink(date)} className={secondary + " mb-5"}>Tillbaka till kalendern</Link>
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div><h1 className="text-3xl font-bold tracking-tight">{title} ♡</h1><p className="mt-2 text-sm text-[#986c84]">Event och checklista för dagen.</p></div>
+      <Link to={`/calendar/${date}/add-event`} className={primary}><Plus size={18}/> Nytt event</Link>
+    </div>
+    {loading ? <p role="status" className={panel}>Laddar dagen…</p> : error ? <div role="alert" className={panel}><p>{error}</p><button className={secondary + " mt-3"} onClick={() => setRetry(n => n+1)}>Försök igen</button></div> : <>
+      {mutationError && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{mutationError}</p>}
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <section className={panel}>
+          <div className="mb-4 flex items-center gap-2"><CalendarHeart size={21} className="text-[#F4538B]"/><h2 className="text-lg font-bold text-[#86546e]">Dagens event</h2></div>
+          <div className="space-y-3">
+            {events.length ? events.map(event => <article key={event.id} className="rounded-2xl border border-[#f1dce6] bg-[#FEF2F6] p-4">
+              <div className="flex items-start justify-between gap-3"><h3 className="min-w-0 break-words font-semibold text-[#79536b]">{event.title}</h3><button type="button" disabled={busy} aria-label={`Ta bort event ${event.title}`} onClick={() => handleDeleteEvent(event.id)} className="shrink-0 rounded-lg p-2 text-[#986c84] hover:bg-white hover:text-[#b73165] disabled:opacity-40"><Trash2 size={17}/></button></div>
+              {event.description && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-[#986c84]">{event.description}</p>}
+            </article>) : <div className="rounded-xl bg-[#FEF2F6] p-4 text-center text-sm text-[#986c84]">Inga event inlagda ännu ♡</div>}
+          </div>
+        </section>
 
-      console.log("Uppgift togs bort!");
-
-      setTask((prev) => prev.filter((t) => t.task_id !== taskItem.task_id));
-    } catch (err) {
-      console.error("Fel vid radering", err);
-    }
-  };
-
-  return (
-    <>
-      <BurgerMenu />
-      <div className="w-full ">
-        <div className="flex justify-between">
-          <button
-            onClick={() => handleDelete(details[0]?.id)}
-            className="text-2xl ml-2 bg-[#F4538B] w-10 flex justify-center h-10  items-center text-white rounded-full md:mt-3 md:mr-3"
-          >
-            <i class="fa-solid fa-trash"></i>
-          </button>
-
-          <Link
-            to={`/calendar/${date}/add-event`}
-            className="text-2xl mr-2 bg-[#F4538B] w-10 flex justify-center h-10  items-center text-white rounded-full md:mt-3 md:ml-3 "
-          >
-            <i className="fa-solid fa-plus"></i>
-          </Link>
-        </div>
+        <section className={panel}>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-lg font-bold text-[#86546e]"><ClipboardList size={21} className="text-[#76569f]"/> Checklista</h2>
+            <Link to={`/add-task/${date}`} className={secondary}><Plus size={16}/> Uppgift</Link>
+          </div>
+          <div className="mb-4 rounded-xl bg-[#e2f1e7] p-3 text-sm text-[#507e66]">
+            <div className="flex items-center justify-between gap-2"><span className="flex items-center gap-2 font-semibold"><Heart size={16}/> {complete} av {tasks.length} klara</span><span>{tasks.length ? Math.round(100 * complete / tasks.length) : 0}%</span></div>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-white"><div className="h-full rounded-full bg-[#7cab90] transition-all" style={{width: `${tasks.length ? 100*complete/tasks.length : 0}%`}}/></div>
+          </div>
+          <div className="divide-y divide-[#f1dce6] overflow-hidden rounded-xl border border-[#f1dce6]">
+            {tasks.length ? tasks.map(task => <div key={task.task_id} className="flex min-w-0 items-center gap-3 p-3">
+              <button type="button" role="checkbox" aria-label={task.task} aria-checked={Boolean(task.completed)} disabled={busy} onClick={() => handleToggle(task)} className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 transition-colors ${task.completed ? "border-[#7cab90] bg-[#e2f1e7] text-[#507e66]" : "border-[#d990b3] bg-white"}`}>{task.completed && <Check size={18}/>}</button>
+              <button type="button" disabled={busy} onClick={() => handleToggle(task)} className={`min-w-0 flex-1 break-words text-left text-sm ${task.completed ? "text-[#986c84] line-through" : "font-medium text-[#79536b]"}`}>{task.task}</button>
+              <button type="button" aria-label={`Ta bort uppgift ${task.task}`} disabled={busy} onClick={() => handleDeleteTask(task)} className="shrink-0 rounded-lg p-2 text-[#986c84] hover:bg-[#FEF2F6] hover:text-[#b73165] disabled:opacity-40"><Trash2 size={16}/></button>
+            </div>) : <p className="p-5 text-center text-sm text-[#986c84]">Inga uppgifter ännu ♡</p>}
+          </div>
+        </section>
       </div>
-      {/* Details section */}
-      <div className="md:w-10/12 mx-auto">
-        {Array.isArray(details) &&
-          details.map((event) => (
-            <React.Fragment key={event.id}>
-              <h1 className="text-2xl text-center mb-5">
-                Detaljer för {dayjs(date).format("DD MMMM YYYY")}
-              </h1>
-              <div
-                key={event.id}
-                className="bg-[#FEF2F6] rounded-xl shadow-md p-4 mx-10 mt-3 flex justify-center items-center flex-col gap-1 text-[#F4538B]"
-              >
-                <h2 className="">Event detta datum:</h2>
-                <p className="text-xl">{event.title}</p>
-              </div>
-
-              <div className="bg-[#FEF2F6] rounded-xl shadow-md p-4 mx-10 mb-10 mt-3 flex flex-col gap-1 text-[#F4538B] relative">
-                <div className="w-full">
-                  <Link
-                    to={`/add-task/${date}`}
-                    className="p-2 absolute top-[-6px] right-[-1px] text-2xl rounded-xl "
-                  >
-                    <i class="fa-solid fa-circle-plus"></i>
-                  </Link>
-                </div>
-
-                <h2 className="text-lg">Checklista: </h2>
-                <div className="flex flex-col justify-center items-center ">
-                  {Array.isArray(task) && task.length > 0 ? (
-                    task.map((taskItem) => (
-                      <ul
-                        key={taskItem.task_id}
-                        className="list-disc list-inside space-y-1"
-                      >
-                        <li
-                          className={`text-lg cursor-pointer flex items-center gap-2 ${
-                            taskItem.completed ? " text-gray-400" : ""
-                          }`}
-                          onClick={() => toggleTask(taskItem)}
-                        >
-                          {taskItem.completed && <span>✅</span>}
-                          {taskItem.task}
-
-                          {!taskItem.completed && (
-                            <button
-                              onClick={() => {
-                                deleteTasks(taskItem);
-                              }}
-                            >
-                              <i className="fa-solid fa-trash"></i>
-                            </button>
-                          )}
-                        </li>
-                      </ul>
-                    ))
-                  ) : (
-                    <p>Inga uppgifter är tillaga ännu.</p>
-                  )}
-                </div>
-              </div>
-            </React.Fragment>
-          ))}
-      </div>
-    </>
-  );
+    </>}
+  </SalesLayout>;
 }
