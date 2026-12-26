@@ -18,12 +18,12 @@ Vanlig utveckling: starta din befintliga backend på port 5000 och kör
 `npm run dev` i client. Använd en separat testdatabas eftersom en Git-branch
 inte skiljer databaser åt.
 
-För att prova försäljningsvyerna utan databas:
+För att prova försäljningsvyerna och kalendern utan databas:
 
 1. I client, kör `node scripts/mock-sales-api.mjs`.
 2. I en annan terminal i client, kör `npm run dev -- --mode sales-demo`.
-3. Öppna /sales-tracker. Demoläget använder endast lokal testdata för de nya
-   försäljningsvyerna. Kalender och inventory ingår inte i demot.
+3. Öppna /sales-tracker eller / för kalendern. Demoläget använder endast lokal
+   testdata för försäljningsvyerna och kalendern. Inventory ingår inte i demot.
    Testdatan återställs när mockservern startas om.
 
 Inga nya backend-endpoints har införts. Den befintliga backend har ingen

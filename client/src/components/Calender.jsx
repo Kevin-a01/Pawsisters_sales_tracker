@@ -1,163 +1,121 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import dayjs from "dayjs";
-import weekday from "dayjs/plugin/weekday";
-import isoWeek from "dayjs/plugin/isoWeek";
-import localizedFormat from "dayjs/plugin/localizedFormat";
-import { Link } from "react-router-dom";
-
-dayjs.extend(weekday);
-dayjs.extend(isoWeek);
-dayjs.extend(localizedFormat);
-
-import "dayjs/locale/sv";
-
-dayjs.locale("Sv");
+import { CalendarDays, CalendarHeart, ChevronLeft, ChevronRight, Heart, Plus, Sparkles } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { getMonthlyNote, getWeekEvents } from "./calendar/calendarApi";
+import { dateKey, eventsForDay, weekDays, weekStart } from "./calendar/calendarUtils";
+import { panel, secondary } from "./sales/SalesLayout";
 
 export default function Calender() {
-  const API_BASE_URL = import.meta.env.PROD
-    ? "https://pawsisterssalestracker-production-529b.up.railway.app"
-    : "http://localhost:5000";
-
-  const [currentWeekStart, setCurrentWeekStart] = useState(
-    dayjs().startOf("isoWeek")
-  );
+  const [params, setParams] = useSearchParams();
+  const currentWeekStart = weekStart(params.get("week"));
+  const start = dateKey(currentWeekStart);
+  const end = dateKey(currentWeekStart.add(6, "day"));
   const [events, setEvents] = useState([]);
-  const [montlyNote, setMonthlyNote] = useState("");
+  const [monthlyNote, setMonthlyNote] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
 
-  const daysofWeek = Array.from({ length: 7 }, (_, i) =>
-    currentWeekStart.add(i, "day")
-  );
-
-  const scrollRef = useRef();
-
+  useEffect(() => { document.title = "Pawsisters – Kalender"; }, []);
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollLeft = 0;
-    }
-  }, [currentWeekStart]);
+    let cancelled = false;
+    setLoading(true);
+    setError("");
+    setEvents([]);
+    getWeekEvents(start, end)
+      .then(data => { if (!cancelled) setEvents(data); })
+      .catch(() => { if (!cancelled) setError("Kunde inte hämta veckans event."); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [start, end, retry]);
 
+  const year = currentWeekStart.year();
+  const month = currentWeekStart.month() + 1;
   useEffect(() => {
-    const start = currentWeekStart.format("YYYY-MM-DD");
-    const end = currentWeekStart.add(6, "day").format("YYYY-MM-DD");
+    let cancelled = false;
+    setMonthlyNote("");
+    getMonthlyNote(year, month)
+      .then(note => { if (!cancelled) setMonthlyNote(note); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [year, month]);
 
-    const fetchEvents = async () => {
-      const res = await fetch(
-        `${API_BASE_URL}/api/calendar/events?start=${start}&end=${end}`
-      );
-      const data = await res.json();
-      setEvents(data);
-    };
-
-    const fetchMonthlyNote = async () => {
-      const res = await fetch(
-        `${API_BASE_URL}/api/calendar/monthly-note?year=${currentWeekStart.year()}&month=${
-          currentWeekStart.month() + 1
-        }`
-      );
-      const data = await res.json();
-      setMonthlyNote(data?.note || "");
-    };
-
-    fetchEvents();
-    fetchMonthlyNote();
-  }, [currentWeekStart]);
-
-  const handleChangeWeek = (direction) => {
-    setCurrentWeekStart(currentWeekStart.add(direction, "week"));
-  };
-
-  const weekNumber = currentWeekStart.isoWeek();
-  const monthName = currentWeekStart.format("MMMM");
-  const weekText = `V. ${weekNumber}  ${monthName} - ${currentWeekStart.format(
-    "YYYY"
-  )}`;
-
+  const changeWeek = (direction) => setParams({ week: dateKey(currentWeekStart.add(direction, "week")) });
+  const isCurrentWeek = start === dateKey(weekStart());
+  const dates = weekDays(start);
+  const endDate = currentWeekStart.add(6, "day");
+  const period = currentWeekStart.month() === endDate.month()
+    ? `${currentWeekStart.format("D")}–${endDate.format("D MMMM YYYY")}`
+    : `${currentWeekStart.format("D MMM")} – ${endDate.format("D MMM YYYY")}`;
   return (
     <>
-      <div className="max-w-4xl mx-auto px-4 py-5">
-        <div className="flex items-center justify-between mb-4">
-          <button
-            onClick={() => handleChangeWeek(-1)}
-            className="bg-[#F4538B] text-white px-3 py-1 rounded-xl hover:bg-pink-600/50"
-          >
-            <i className="fa-solid fa-arrow-left"></i>
-          </button>
-          <h2 className="text-2xl font-medium text-center">{weekText}</h2>
-          <button
-            onClick={() => handleChangeWeek(1)}
-            className="bg-[#F4538B] text-white px-3 py-1 rounded-xl hover:bg-pink-600/50"
-          >
-            <i className="fa-solid fa-arrow-right"></i>
-          </button>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-[#79536b]">Kalender ♡</h1>
+          <p className="mt-2 text-sm text-[#986c84]">Planera era konvent och allt som behöver göras.</p>
         </div>
+        <Link to={`/calendar/${dateKey(dayjs())}/add-event`} className={secondary}><Plus size={18} /> Nytt event idag</Link>
       </div>
 
-      <div className="mb-4 p-5 m-3 bg-[#FCD4DF] border border-pink-300 rounded-2xl shadow-sm shadow-[#F4538B] md:w-1/2 md:mx-auto">
-        <div className="flex justify-between">
-          <h3 className="font-bold text-xl pb-2 ">Veckonotis!</h3>
+      <section className={panel + " mb-5"}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FCD4DF] text-[#a75e81]"><CalendarDays size={23}/></div>
+            <div><h2 className="text-xl font-bold text-[#86546e]">Vecka {currentWeekStart.isoWeek()}</h2><p className="mt-1 text-sm text-[#986c84]">{period}</p></div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" className={secondary} aria-label="Föregående vecka" onClick={() => changeWeek(-1)}><ChevronLeft size={18}/></button>
+            <button type="button" className={secondary} disabled={isCurrentWeek} onClick={() => setParams({})}>Idag</button>
+            <button type="button" className={secondary} aria-label="Nästa vecka" onClick={() => changeWeek(1)}><ChevronRight size={18}/></button>
+          </div>
         </div>
-
-        {events.filter((event) =>
-          dayjs(event.date).isSame(currentWeekStart, "week")
-        ).length > 0 ? (
-          <ul className="mt-3 md:text-xl list-disc list-inside text-[#F4538B] font-medium">
-            {events
-              .filter((event) =>
-                dayjs(event.date).isSame(currentWeekStart, "week")
-              )
-              .map((event) => (
-                <li key={event.id}>{event.title}</li>
-              ))}
-          </ul>
-        ) : (
-          <p className="font-medium">Ingen notering denna vecka</p>
-        )}
-      </div>
-
-      <div
-        ref={scrollRef}
-        className="m-3 overflow-x-auto md:flex md:justify-center "
-      >
-        <div className="flex gap-2 min-w-[700px] m-2 p-2">
-          {daysofWeek.map((day) => {
-            const isToday = day.isSame(dayjs(), "day");
-            const isEventDay = events.some((event) =>
-              dayjs(event.date).isSame(day, "day")
-            );
-            const dayName =
-              day.format("ddd").charAt(0).toUpperCase() +
-              day.format("ddd").slice(1);
-            const formattedDate = day.format("D MMMM");
-
+        {error && <div role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{error} <button type="button" onClick={() => setRetry(n => n + 1)} className="underline">Försök igen</button></div>}
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+          {dates.map(day => {
+            const key = dateKey(day);
+            const dayEvents = eventsForDay(events, key);
+            const today = day.isSame(dayjs(), "day");
             return (
-              <Link
-                key={day.format("YYYY-MM-DD")}
-                to={`/calendar/${day.format("YYYY-MM-DD")}`}
-              >
-                <div
-                  className={`p-2 w-45 shrink-0 border rounded-xl flex flex-col justify-between sm:justify-start  cursor-pointer h-36 realtive
-        ${isToday ? "bg-[#F4538B]" : "bg-[#FCD4DF] text-gray-400"}
-        ${isEventDay ? "border-[#F4538B]" : "border-gray-200"}`}
-                >
-                  <span className="text-md font-semibold text-center">
-                    {dayName} - {formattedDate}
-                  </span>
-                  <div className="">
-                    {events
-                      .filter((event) => dayjs(event.date).isSame(day, "day"))
-                      .map((event) => (
-                        <div key={event.id} className="text-md">
-                          {event.title}
-                          <p className="text-sm pt-4">{event.description}</p>
-                        </div>
-                      ))}
-                  </div>
+              <Link key={key} to={`/calendar/${key}`} aria-label={`${day.format("dddd D MMMM")}, ${dayEvents.length} event`} aria-current={today ? "date" : undefined} className={`group flex min-h-44 min-w-0 flex-col rounded-2xl border p-3 transition-colors hover:border-[#d99ab8] ${today ? "border-[#F4538B] bg-[#FEF2F6]" : "border-[#f1dce6] bg-white hover:bg-[#FEF2F6]/60"}`}>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-semibold capitalize text-[#986c84]">{day.format("ddd")}</span>
+                  {today && <span className="rounded-full bg-[#FCD4DF] px-2 py-0.5 text-xs font-semibold text-[#86546e]">Idag</span>}
+                </div>
+                <span className="mt-2 text-2xl font-bold text-[#79536b]">{day.format("D")}</span>
+                <span className="text-xs capitalize text-[#986c84]">{day.format("MMM")}</span>
+                <div className="mt-3 space-y-2">
+                  {dayEvents.slice(0, 2).map(event => (
+                    <div key={event.id} className="rounded-lg bg-[#eae1fa] p-2 text-xs font-medium text-[#76569f]"><span className="line-clamp-2 break-words">{event.title}</span></div>
+                  ))}
+                  {dayEvents.length > 2 && <p className="text-xs text-[#986c84]">+{dayEvents.length - 2} event</p>}
+                  {!loading && !error && !dayEvents.length && <span className="flex items-center gap-1 text-xs text-[#986c84]"><Plus size={13}/> Lägg till</span>}
                 </div>
               </Link>
             );
           })}
         </div>
-      </div>
+        {loading && <p role="status" className="mt-4 text-center text-sm text-[#986c84]">Laddar veckans event…</p>}
+      </section>
+
+      <section className={panel}>
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-lg font-bold text-[#86546e]"><Heart size={20} className="text-[#F4538B]"/> Veckonotis</h2>
+          <span className="rounded-full bg-[#FCD4DF] px-3 py-1 text-xs font-semibold text-[#86546e]">{events.length} event</span>
+        </div>
+        {loading || error ? <p className="text-sm text-[#986c84]">{loading ? "Laddar…" : "Veckans notiser kunde inte hämtas."}</p> : events.length ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {[...events].sort((a,b) => dateKey(a.date).localeCompare(dateKey(b.date))).map(event => (
+              <Link key={event.id} to={`/calendar/${dateKey(event.date)}`} className="flex items-start gap-3 rounded-xl border border-[#f1dce6] bg-[#FEF2F6] p-3 hover:border-[#d99ab8]">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#a75e81]"><CalendarHeart size={20}/></div>
+                <div className="min-w-0 flex-1"><p className="break-words font-semibold text-[#79536b]">{event.title}</p><p className="mt-1 text-xs capitalize text-[#986c84]">{dayjs(dateKey(event.date)).format("dddd D MMMM")}</p>{event.description && <p className="mt-2 line-clamp-2 break-words text-sm text-[#986c84]">{event.description}</p>}</div>
+                <ChevronRight className="mt-1 shrink-0 text-[#b4879e]" size={17}/>
+              </Link>
+            ))}
+          </div>
+        ) : <div className="rounded-xl bg-[#FEF2F6] p-4 text-sm text-[#986c84]">Ingen notering denna vecka ♡</div>}
+      </section>
+      {monthlyNote && <section className={panel + " mt-5"}><h2 className="flex items-center gap-2 text-lg font-bold text-[#86546e]"><Sparkles size={20} className="text-[#76569f]"/> Månadsnotis</h2><p className="mt-3 whitespace-pre-wrap break-words text-sm text-[#986c84]">{monthlyNote}</p></section>}
     </>
   );
 }
