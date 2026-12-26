@@ -44,6 +44,7 @@ export default function SalesLayout({ children, section = "sales" }) {
           </div>
           <nav aria-label="Huvudmeny" className="mt-4 flex flex-wrap gap-2">
             {links.map(({ to, text, Icon }, i) => {
+<<<<<<< HEAD
               const selected =
                 (i === 0 && section === "sales") ||
                 (i === 1 && section === "archive") ||
@@ -59,6 +60,10 @@ export default function SalesLayout({ children, section = "sales" }) {
                   {text}
                 </NavLink>
               );
+=======
+              const selected = (i === 0 && section === "sales") || (i === 1 && section === "archive") || (i === 2 && section === "calendar") || (i === 3 && section === "inventory");
+              return <NavLink key={to} to={to} end={to === "/"} className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors sm:px-4 ${selected ? "bg-[#FCD4DF] text-[#86546e]" : "text-[#986c84] hover:bg-[#FEF2F6]"}`}>{createElement(Icon, {size:17,"aria-hidden":true})}{text}</NavLink>;
+>>>>>>> 9123cff5bdc0efc0ad90bd218d57ea59042f7748
             })}
           </nav>
         </div>

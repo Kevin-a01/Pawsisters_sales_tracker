@@ -1,247 +1,97 @@
-import { useState } from "react";
-import BurgerMenu from "../components/BurgerMenu";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Flower2, Heart, HeartHandshake, ImagePlus, PackagePlus, Sparkles } from "lucide-react";
+import SalesLayout, { field, panel, primary, secondary } from "../components/sales/SalesLayout";
+import { addInventoryItem } from "../components/inventory/inventoryApi";
+import { inventoryCategories, parseInventoryNumbers } from "../components/inventory/inventoryUtils";
 
-export default function () {
-  const [formData, setFormData] = useState({
-    /*  product_code: "", */
-    name: "",
-    quantity: "",
-    category: "",
-    image: "",
-    maker: "",
-    price: "",
-  });
+const makers = [
+  {name:"T",Icon:Sparkles,active:"border-[#9677bf] bg-[#eae1fa]",color:"text-[#76569f]"},
+  {name:"M",Icon:Flower2,active:"border-[#bd946f] bg-[#fcebdc]",color:"text-[#99653d]"},
+  {name:"T+M",Icon:HeartHandshake,active:"border-[#7aaf91] bg-[#e2f1e7]",color:"text-[#507e66]"},
+];
 
+export default function AddInvItem() {
+  const [form, setForm] = useState({name:"",category:"",quantity:"",price:"",maker:""});
+  const [image, setImage] = useState(null);
+  const [preview, setPreview] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [imageError, setImageError] = useState("");
   const navigate = useNavigate();
+  const values = parseInventoryNumbers(form.price, form.quantity);
+  const canSave = !saving && form.name.trim() && form.category && form.maker && image && values;
 
-  const API_BASE_URL = import.meta.env.PROD
-    ? "https://pawsisterssalestracker-production-529b.up.railway.app"
-    : "http://localhost:5000";
+  useEffect(() => { document.title = "Pawsisters – Ny lagerprodukt"; }, []);
+  useEffect(() => {
+    if (!image) { setPreview(""); return; }
+    const url = URL.createObjectURL(image);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [image]);
 
-  const handleChange = (e) => {
-    const { name, value, type, files } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: type === "file" ? files[0] : value,
-    }));
-  };
+  const update = (name,value) => setForm(previous => ({...previous,[name]:value}));
 
-  const handleSubmit = async (e) => {
+  function chooseImage(e) {
+    const file = e.target.files?.[0];
+    setImageError("");
+    if (!file) { setImage(null); return; }
+    if (!["image/jpeg","image/png"].includes(file.type)) {
+      setImage(null); setImageError("Välj en bild i JPG- eller PNG-format."); e.target.value=""; return;
+    }
+    setImage(file);
+  }
+
+  async function submit(e) {
     e.preventDefault();
-
-    const data = new FormData();
-    data.append("name", formData.name);
-    data.append("quantity", formData.quantity);
-    data.append("image", formData.image);
-    data.append("category", formData.category);
-    data.append("maker", formData.maker);
-    data.append("price", formData.price);
-
-    if (
-      !formData.name ||
-      !formData.quantity ||
-      !formData.category ||
-      !formData.image ||
-      !formData.maker ||
-      !formData.price
-    ) {
-      alert("Var snäll och fyll i alla fält!");
-      return;
-    }
-
+    if (!canSave) return;
+    setSaving(true);
+    setError("");
     try {
-      const res = await fetch(`${API_BASE_URL}/api/inventory`, {
-        method: "POST",
-        body: data,
-      });
+      const data = new FormData();
+      data.append("name",form.name.trim());
+      data.append("category",form.category);
+      data.append("quantity",String(values.quantity));
+      data.append("price",String(values.price));
+      data.append("maker",form.maker);
+      data.append("image",image);
+      await addInventoryItem(data);
+      navigate("/inventory");
+    } catch { setError("Kunde inte spara produkten. Kontrollera anslutningen och bilden."); }
+    finally { setSaving(false); }
+  }
 
-      if (!res.ok) {
-        const err = await res.json();
-        alert("Error:" + err.error);
-      } else {
-        setFormData({
-          name: "",
-          quantity: "",
-          category: "",
-          image: "",
-          maker: "",
-          price: "",
-        });
-      }
-    } catch (err) {
-      console.error("Något gick fel:", err);
-    }
-    navigate("/inventory");
-  };
-
-  const handleMakerChange = (e) => {
-    setFormData({ ...formData, maker: e.target.value });
-  };
-
-  return (
-    <>
-      <BurgerMenu />
-      <div className="">
-        <form onSubmit={handleSubmit}>
-          <h1 className="text-center text-xl font-medium mb-5">
-            Lägg till ny produkt
-          </h1>
-          <div className="flex flex-col mx-auto w-fit gap-1">
-            <label htmlFor="product-name" className="">
-              Produkt namn <span className="text-red-500"> *</span>
-            </label>
-
-            <input
-              type="text"
-              name="name"
-              value={formData.name}
-              className="border w-85 p-2 rounded-lg border-pink-300 focus:outline-none"
-              onChange={handleChange}
-            />
+  return <SalesLayout section="inventory">
+    <div className="mx-auto max-w-2xl">
+      <Link to="/inventory" className={secondary + " mb-5"}>Tillbaka till Inventory</Link>
+      <section className={panel}>
+        <div className="mb-5 flex items-center gap-3"><div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FCD4DF] text-[#a75e81]"><PackagePlus size={24}/></div><div><h1 className="text-xl font-bold text-[#86546e]">Ny lagerprodukt ♡</h1><p className="mt-1 text-sm text-[#986c84]">Lägg till en produkt i inventeringen.</p></div></div>
+        <form className="space-y-4" onSubmit={submit}>
+          <div><label htmlFor="inv-name" className="mb-1.5 block text-sm font-semibold">Produktnamn</label><input id="inv-name" className={field} value={form.name} onChange={e => update("name",e.target.value)} placeholder="T.ex. Strawberry Sticker" required/></div>
+          <div><label htmlFor="inv-category" className="mb-1.5 block text-sm font-semibold">Kategori</label><select id="inv-category" className={field} value={form.category} onChange={e => update("category",e.target.value)} required><option value="">Välj kategori</option>{inventoryCategories.map(category => <option key={category}>{category}</option>)}</select></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label htmlFor="inv-price" className="mb-1.5 block text-sm font-semibold">Pris (kr)</label><input id="inv-price" className={field} inputMode="decimal" placeholder="0" value={form.price} onChange={e => update("price",e.target.value)} required/></div>
+            <div><label htmlFor="inv-quantity" className="mb-1.5 block text-sm font-semibold">Antal i lager</label><input id="inv-quantity" className={field} inputMode="numeric" placeholder="0" value={form.quantity} onChange={e => update("quantity",e.target.value)} required/></div>
           </div>
-
-          <div className="flex flex-col mx-auto w-fit gap-1 mt-4">
-            <label htmlFor="product-category" className="">
-              Produkt Kategori <span className="text-red-500"> *</span>
-            </label>
-
-            <select
-              name="category"
-              value={formData.category}
-              className="border w-85 p-2 rounded-lg border-pink-300 focus:outline-none appearance-none"
-              onChange={handleChange}
-            >
-              <option value="">Välj en Kategori</option>
-              <option value="Virkat">Virkat</option>
-              <option value="Stickers">Stickers</option>
-              <option value="Pins">Pins</option>
-              <option value="Övrigt">Övrigt</option>
-            </select>
-          </div>
-
-          <div className="flex flex-col mx-auto w-fit gap-1 mt-4 ">
-            <label htmlFor="available-quantity" className="">
-              Tillänglig kvantitet<span className="text-red-500"> *</span>
-            </label>
-
-            <input
-              type="tel"
-              inputMode="numeric"
-              name="quantity"
-              value={formData.quantity}
-              className="border w-85 p-2 rounded-lg border-pink-300 focus:outline-none"
-              onChange={handleChange}
-            />
-          </div>
-
-          <div className="flex flex-col mx-auto w-fit gap-1 mt-4 ">
-            <label htmlFor="product_price" className="">
-              Pris för produkt<span className="text-red-500"> *</span>
-            </label>
-
-            <input
-              type="tel"
-              inputMode="numeric"
-              name="price"
-              value={formData.price}
-              className="border w-85 p-2 rounded-lg border-pink-300 focus:outline-none"
-              onChange={handleChange}
-            />
-          </div>
-
-          <div className="flex flex-col justify-center items-center mx-auto w-fit gap-1 mt-4 ">
-            <label htmlFor="product_image" className="text-xl">
-              Produkt Bild<span className="text-red-500"> *</span>
-            </label>
-            <input
-              type="file"
-              id="product_image"
-              name="image"
-              className="hidden"
-              onChange={handleChange}
-              placeholder="Produkt-100"
-            />
-
-            <label
-              htmlFor="product_image"
-              className="cursor-pointer px-4 py-2 mt-2 bg-pink-300  text-white rounded-lg w-fit text-center"
-            >
-              Välj Bild...
-            </label>
-
-            {formData.image && (
-              <span className="mt-2">
-                <h3 className="text-lg animate-pulse">
-                  Vald Fil: {formData.image.name}
-                </h3>
-              </span>
-            )}
-          </div>
-
-          <div className="flex flex-col mx-auto w-full items-center gap-1 mt-4 ">
-            <label htmlFor="product_maker" className="text-xl mb-2">
-              Skapare<span className="text-red-500"> *</span>
-            </label>
-
-            <div className="flex gap-3 flex-col items-center justify-center w-full">
-              <label
-                className="flex items-center text-lg gap-3"
-                htmlFor="product_maker"
-              >
-                T
-                <input
-                  type="radio"
-                  name="maker"
-                  value="T"
-                  checked={formData.maker === "T"}
-                  onChange={handleMakerChange}
-                  className="ml-[12%] w-5 h-5  "
-                />
-              </label>
-
-              <label
-                className="flex items-center gap-3 text-lg mr-1.5"
-                htmlFor="product_maker"
-              >
-                M
-                <input
-                  type="radio"
-                  name="maker"
-                  value="M"
-                  checked={formData.maker === "M"}
-                  onChange={handleMakerChange}
-                  className="ml-[12%] w-5 h-5"
-                />
-              </label>
-
-              <label
-                className="flex items-center text-lg gap-3 mr-7"
-                htmlFor="product_maker"
-              >
-                T+M
-                <input
-                  type="radio"
-                  name="maker"
-                  value="T+M"
-                  checked={formData.maker === "T+M"}
-                  onChange={handleMakerChange}
-                  className="ml-[9%] w-5 h-5"
-                />
-              </label>
+          {form.price && form.quantity && !values && <p className="text-sm text-red-800">Ange ett giltigt pris och ett helt antal (0 eller mer).</p>}
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold">Maker</legend>
+            <div className="grid grid-cols-3 gap-2">
+              {makers.map(item => <button type="button" key={item.name} aria-pressed={form.maker===item.name} onClick={() => update("maker",item.name)} className={`flex min-w-0 flex-col items-center gap-2 rounded-xl border-2 p-3 font-semibold ${item.color} ${form.maker===item.name ? item.active : "border-[#f6e5ed] bg-white hover:bg-[#FEF2F6]"}`}><item.Icon size={22}/>{item.name}</button>)}
             </div>
+          </fieldset>
+          <div>
+            <label htmlFor="inv-image" className="mb-2 block text-sm font-semibold">Produktbild</label>
+            <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-[#d99ab8] bg-[#FEF2F6] p-4 sm:flex-row">
+              {preview ? <img src={preview} alt="Förhandsvisning av produktbild" className="h-24 w-24 shrink-0 rounded-xl bg-white object-contain"/> : <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-white text-[#ae6b8c]"><ImagePlus size={30}/></div>}
+              <div className="w-full min-w-0 flex-1"><input id="inv-image" type="file" accept="image/jpeg,image/png" onChange={chooseImage} required className="block w-full text-sm text-[#986c84] file:mr-2 file:rounded-lg file:border-0 file:bg-white file:px-3 file:py-2 file:font-semibold file:text-[#86546e]"/><p className="mt-2 text-xs text-[#986c84]">JPG eller PNG</p>{image && <p className="mt-1 break-all text-xs text-[#986c84]">{image.name}</p>}</div>
+            </div>
+            {imageError && <p role="alert" className="mt-2 text-sm text-red-800">{imageError}</p>}
           </div>
-
-          <div className="flex flex-col mx-auto w-80 gap-1 mt-4 ">
-            <button
-              type="submit"
-              className="mt-5 mb-10 p-3.5 bg-purple-500 text-lg text-white font-medium rounded-xl "
-            >
-              Spara
-            </button>
-          </div>
+          {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+          <button type="submit" className={primary + " w-full"} disabled={!canSave}><Heart size={17}/> {saving ? "Sparar…" : "Spara produkt"}</button>
         </form>
-      </div>
-    </>
-  );
+      </section>
+    </div>
+  </SalesLayout>;
 }
