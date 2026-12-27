@@ -76,7 +76,7 @@ export default function SalesDetail() {
   return (
     <SalesLayout section="archive">
       <Link to="/sales-archive" className={secondary + " mb-5"}>
-        Tillbaka till lagring
+        Tillbaka till lagringen
       </Link>
       {loading ? (
         <p role="status" className={panel}>
