@@ -122,7 +122,7 @@ export default function Calender() {
 
       <section className={panel + " mb-5"}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex w-full items-center gap-3 sm:w-auto">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FCD4DF] text-[#a75e81]">
               <CalendarDays size={23} />
             </div>

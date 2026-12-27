@@ -91,7 +91,7 @@ export default function AddEvent() {
           {!ready && <p role="status">{error || "Hämtar event…"}</p>}
           {ready && (
             <form className="space-y-4" onSubmit={handleSubmit}>
-              <div>
+              <div className="">
                 <label
                   htmlFor="event-date"
                   className="mb-1.5 block text-sm font-semibold"
@@ -101,7 +101,10 @@ export default function AddEvent() {
                 <input
                   id="event-date"
                   type="date"
-                  className={field}
+                  className={
+                    field +
+                    "block min-w-0 max-w-full box-border appearance-none"
+                  }
                   required
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
