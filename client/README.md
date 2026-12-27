@@ -26,6 +26,16 @@ Vanlig `npm run dev` använder Express på port 5000. Den kan vara ansluten till
 
 Kör SQL-filen `server/migrations/001_task_assignee.sql` från repots rot i rätt databas före driftsättning. Filen körs inte automatiskt. Den lägger till den valfria kolumnen `tasks.assignee`. Befintliga uppgifter är ej tilldelade tills någon väljer ansvarig. Demoläget behöver ingen migrering.
 
+## Inventory – snabbjustering och redigering
+
+- `src/pages/Inventory.jsx` – klickbara lagerstatuskort, sökning, filter, sortering, sidindelning och växling mellan kort och lista. Vy och sortering sparas lokalt i webbläsaren.
+- `src/components/inventory/InventoryCard.jsx` – produktbild, saldoknappar (−1, +1, +10) och status.
+- `src/components/inventory/InventoryEditDialog.jsx` – redigera alla befintliga fält och byt produktbild.
+- `src/components/inventory/inventoryUtils.js` – gräns för lågt lager (5), filtrering, sortering och ändrade fält.
+- `src/components/inventory/inventoryApi.js` och `server/routes/inventory.js` – nya saldoanrop och uppdateringar som bara ändrar valda fält.
+
+Ingen ny databaskolumn behövs. Snabbjustering räknar mot aktuellt saldo i PostgreSQL; vid manuell ändring av antal kontrolleras att saldot inte ändrats sedan redigeringsrutan öppnades. Bildbyte använder befintlig Cloudinary-uppladdning. Tidigare uppladdade bilder raderas inte automatiskt. Försäljning matchas fortfarande på produktnamn (inte lager-ID).
+
 ## Försäljning och lager
 
 - `src/components/sales/SalesLayout.jsx` – meny, logotyp, knappar och gemensamma färger.

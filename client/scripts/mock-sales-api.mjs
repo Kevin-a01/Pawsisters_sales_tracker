@@ -167,11 +167,49 @@ const server = http.createServer(async (req,res)=>{
       inventory.push(product);
       return reply(201,{message:"Produkt är sparad",product,image});
     }
-    if(req.method==="PUT"&&/^\/api\/inventory\/\d+$/.test(path)){
-      const id=Number(path.split("/").at(-1)),{quantity,price}=await readBody(req);
+    // Demoläget följer samma kontrakt som det riktiga lager-API:et.
+    if(req.method==="POST"&&/^\/api\/inventory\/\d+\/adjust-stock$/.test(path)){
+      const id=Number(path.split("/").at(-2)),{delta}=await readBody(req);
+      if(!Number.isInteger(delta)||delta===0||Math.abs(delta)>2147483647)return reply(400,{error:"Ogiltig saldoändring"});
       const product=inventory.find(item=>item.id===id);
-      if(!product||!Number.isInteger(quantity)||quantity<0||!Number.isFinite(price)||price<0)return reply(400,{error:"Invalid inventory update"});
-      Object.assign(product,{quantity,price});
+      if(!product||product.quantity+delta<0||product.quantity+delta>2147483647)return reply(409,{error:"Saldot har ändrats eller produkten saknas"});
+      product.quantity+=delta;
+      return reply(200,{product});
+    }
+    if(req.method==="PUT"&&/^\/api\/inventory\/\d+$/.test(path)){
+      const id=Number(path.split("/").at(-1));
+      let body, image;
+      if(req.headers["content-type"]?.startsWith("multipart/form-data")){
+        const form=await readMultipart(req);
+        body=Object.fromEntries(form.entries());
+        const file=body.image;
+        delete body.image;
+        if(file){
+          if(typeof file.arrayBuffer!=="function"||!["image/jpeg","image/png"].includes(file.type)||file.size>10*1024*1024)return reply(400,{error:"Ogiltig bild"});
+          image="data:"+file.type+";base64,"+Buffer.from(await file.arrayBuffer()).toString("base64");
+        }
+      } else body=await readBody(req);
+      const fields={};
+      for(const key of ["name","category","maker"]){
+        if(body[key]===undefined)continue;
+        if(typeof body[key]!=="string"||!body[key].trim()||(key==="maker"&&!["T","M","T+M","T-M"].includes(body[key].trim())))return reply(400,{error:"Ogiltig produktinformation"});
+        fields[key]=body[key].trim();
+      }
+      if(body.price!==undefined){
+        const value=String(body.price).trim().replace(",",".");
+        if(!/^\d+(?:\.\d{1,2})?$/.test(value)||!Number.isFinite(Number(value)))return reply(400,{error:"Ogiltigt pris"});
+        fields.price=Number(value);
+      }
+      const validQuantity=value=>/^\d+$/.test(String(value))&&Number(value)<=2147483647;
+      if(body.quantity!==undefined){
+        if(!validQuantity(body.quantity)||(body.expectedQuantity!==undefined&&!validQuantity(body.expectedQuantity)))return reply(400,{error:"Ogiltigt antal"});
+        fields.quantity=Number(body.quantity);
+      }
+      if(image)fields.image=image;
+      if(!Object.keys(fields).length)return reply(400,{error:"Inga ändringar"});
+      const product=inventory.find(item=>item.id===id);
+      if(!product||("quantity" in fields&&body.expectedQuantity!==undefined&&product.quantity!==Number(body.expectedQuantity)))return reply(409,{error:"Produkten eller saldot har ändrats"});
+      Object.assign(product,fields);
       return reply(200,{product});
     }
     if(req.method==="DELETE"&&/^\/api\/inventory\/\d+$/.test(path)){

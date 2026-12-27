@@ -1,14 +1,19 @@
-// Lageröversikt med sökning, saldo, produktkort och redigering.
-import { createElement, useEffect, useState } from "react";
+// Lageröversikt med sökning, sortering, snabbjustering och redigering.
+import { createElement, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  AlertCircle,
   ChevronLeft,
   ChevronRight,
   Coins,
+  LayoutGrid,
+  List,
   Package,
   Plus,
+  RefreshCw,
   Search,
   ShoppingBag,
+  PackageX,
 } from "lucide-react";
 import SalesLayout, {
   field,
@@ -22,18 +27,78 @@ import InventoryCard, {
 } from "../components/inventory/InventoryCard";
 import InventoryEditDialog from "../components/inventory/InventoryEditDialog";
 import {
+  adjustInventoryStock,
   deleteInventoryItem,
   getInventory,
   updateInventoryItem,
 } from "../components/inventory/inventoryApi";
 import {
   filterInventory,
-  groupInventory,
   inventoryCategories,
   inventoryMakers,
   inventoryTotals,
+  inventoryStatusCounts,
+  sortInventory,
   lowStockLimit,
 } from "../components/inventory/inventoryUtils";
+
+const sorts = [
+  ["maker", "Maker · namn"],
+  ["name", "Namn A–Ö"],
+  ["name-desc", "Namn Ö–A"],
+  ["price-low", "Lägsta pris"],
+  ["price-high", "Högsta pris"],
+  ["stock-low", "Minst i lager"],
+  ["stock-high", "Mest i lager"],
+  ["newest", "Senast tillagda (ID)"],
+];
+
+// Kom ihåg enbart vy och sortering. Lagerdata hämtas alltid från API:et.
+function savedPreference(key, allowed, fallback) {
+  try {
+    const value = localStorage.getItem("inventory:" + key);
+    return allowed.includes(value) ? value : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function StockTile({
+  label,
+  value,
+  Icon,
+  color,
+  selected,
+  onClick,
+  detail,
+  loading,
+  wide,
+}) {
+  const Tag = onClick ? "button" : "div";
+  return (
+    <Tag
+      {...(onClick
+        ? {
+            type: "button",
+            onClick,
+            "aria-pressed": selected,
+            disabled: loading,
+          }
+        : {})}
+      className={`min-w-0 rounded-2xl border p-3 text-left sm:p-4 ${wide ? "col-span-3" : "col-span-2"} sm:col-span-1 ${color} ${selected ? "border-[#bd6390] ring-2 ring-[#bd6390]/30" : "border-transparent"} ${onClick ? "transition hover:border-[#bd6390] disabled:opacity-70 cursor-pointer" : ""}`}
+    >
+      <div className="flex items-center justify-between gap-1">
+        {createElement(Icon, { size: 19, "aria-hidden": true })}
+        {onClick && <ChevronRight size={14} aria-hidden="true" />}
+      </div>
+      <p className="mt-2 text-xs font-medium sm:text-sm">{label}</p>
+      <p className="mt-1 break-words text-lg font-bold tabular-nums sm:text-2xl">
+        {loading ? "–" : value}
+      </p>
+      {detail && <p className="mt-1 text-[11px] leading-snug">{detail}</p>}
+    </Tag>
+  );
+}
 
 export default function Inventory() {
   const [products, setProducts] = useState([]);
@@ -41,6 +106,16 @@ export default function Inventory() {
   const [category, setCategory] = useState("Alla");
   const [maker, setMaker] = useState("Alla");
   const [stock, setStock] = useState("all");
+  const [view, setView] = useState(() =>
+    savedPreference("view", ["cards", "list"], "cards"),
+  );
+  const [sort, setSort] = useState(() =>
+    savedPreference(
+      "sort",
+      sorts.map(([value]) => value),
+      "maker",
+    ),
+  );
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(12);
   const [loading, setLoading] = useState(true);
@@ -49,11 +124,29 @@ export default function Inventory() {
   const [mutationError, setMutationError] = useState("");
   const [retry, setRetry] = useState(0);
   const [editing, setEditing] = useState(null);
-  const [deleting, setDeleting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const mutationLock = useRef(false);
 
   useEffect(() => {
     document.title = "Pawsisters – Inventory";
   }, []);
+  useEffect(() => {
+    try {
+      localStorage.setItem("inventory:view", view);
+      localStorage.setItem("inventory:sort", sort);
+    } catch {
+      /* Vyn fungerar även när lokal lagring inte är tillgänglig. */
+    }
+  }, [view, sort]);
+
+  // Bekräftelsen visas som en kort toast, utan att förflytta produktkorten.
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = setTimeout(() => setNotice(""), 3000);
+    return () => clearTimeout(timeout);
+  }, [notice]);
+
+  // En uppdatering hämtar hela lagret. Gamla anrop får inte skriva över nya svar.
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -73,129 +166,216 @@ export default function Inventory() {
     };
   }, [retry]);
 
-  // Räkna saldon på alla träffar innan produktkorten delas upp i sidor.
-  const filtered = filterInventory(products, { query, category, maker, stock });
-  const totals = inventoryTotals(filtered);
-  const filteredGroups = groupInventory(filtered);
-  const ordered = filteredGroups.flatMap((group) => group.products);
+  // Lagerstatuskorten räknar inom sökning, kategori och maker, men inte valt saldofilter.
+  // Därmed kan man växla mellan Få kvar och Slutsålda utan att antalen försvinner.
+  const scoped = filterInventory(products, { query, category, maker });
+  const totals = inventoryTotals(scoped);
+  const counts = inventoryStatusCounts(scoped);
+  const filtered = filterInventory(scoped, { stock });
+  const ordered = sortInventory(filtered, sort);
   const pages = Math.max(1, Math.ceil(ordered.length / pageSize));
   const currentPage = Math.min(page, pages);
-  const groups = groupInventory(
-    ordered.slice((currentPage - 1) * pageSize, currentPage * pageSize),
+  const visible = ordered.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
   );
-  const countsByMaker = new Map(
-    filteredGroups.map((group) => [group.maker, group.products.length]),
-  );
+  const groups =
+    sort === "maker"
+      ? [...new Set(visible.map((product) => product.maker || "Okänd"))].map(
+          (value) => ({
+            maker: value,
+            products: visible.filter(
+              (product) => (product.maker || "Okänd") === value,
+            ),
+          }),
+        )
+      : [{ maker: null, products: visible }];
   const categories = [
-    "Alla",
     ...new Set([
       ...inventoryCategories,
       ...products.map((p) => p.category).filter(Boolean),
     ]),
   ];
   const makers = [
-    "Alla",
     ...new Set([
       ...inventoryMakers,
       ...products.map((p) => p.maker).filter(Boolean),
     ]),
   ];
-  const activeFilters =
-    query.trim() || category !== "Alla" || maker !== "Alla" || stock !== "all";
+  const scopedFilters = query.trim() || category !== "Alla" || maker !== "Alla";
+  const activeFilters = scopedFilters || stock !== "all";
 
+  function changeStock(value) {
+    setStock(value);
+    setPage(1);
+  }
   function clearFilters() {
     setQuery("");
     setCategory("Alla");
     setMaker("Alla");
-    setStock("all");
-    setPage(1);
+    changeStock("all");
+  }
+  function refresh() {
+    setLoading(true);
+    setNotice("");
+    setMutationError("");
+    setRetry((previous) => previous + 1);
+  }
+
+  // UI visar bekräftat saldo från servern. En mutation i taget förhindrar dubbla klick.
+  function beginMutation() {
+    if (mutationLock.current || loading) return false;
+    mutationLock.current = true;
+    setBusy(true);
+    setNotice("");
+    setMutationError("");
+    return true;
+  }
+  function finishMutation() {
+    mutationLock.current = false;
+    setBusy(false);
+  }
+  function replaceProduct(id, result) {
+    if (!result.product) throw new Error("Missing product");
+    setProducts((previous) =>
+      previous.map((item) =>
+        item.id === id ? { ...item, ...result.product } : item,
+      ),
+    );
+  }
+  async function handleAdjust(product, delta) {
+    if (!beginMutation()) return;
+    try {
+      const result = await adjustInventoryStock(product.id, delta);
+      replaceProduct(product.id, result);
+      setNotice(`${product.name}: ${result.product.quantity} st i lager`);
+    } catch {
+      setMutationError(
+        "Saldot kunde inte bekräftas. Uppdatera lagret innan du försöker igen.",
+      );
+    } finally {
+      finishMutation();
+    }
   }
 
   async function handleDelete(product) {
     if (
-      deleting ||
-      !window.confirm(`Vill du ta bort "${product.name}" från inventeringen?`)
+      busy ||
+      loading ||
+      !window.confirm(
+        `Vill du ta bort "${product.name}" från inventeringen?`,
+      ) ||
+      !beginMutation()
     )
       return;
-    setDeleting(true);
-    setNotice("");
-    setMutationError("");
     try {
       await deleteInventoryItem(product.id);
-      setProducts((previous) => previous.filter((p) => p.id !== product.id));
+      setProducts((previous) =>
+        previous.filter((item) => item.id !== product.id),
+      );
       setNotice("Produkten har tagits bort.");
     } catch {
       setMutationError("Kunde inte ta bort produkten.");
     } finally {
-      setDeleting(false);
+      finishMutation();
     }
   }
 
-  // Uppdatera det redigerade kortet efter att servern har sparat ändringen.
   async function handleSave(id, values) {
-    const result = await updateInventoryItem(id, values);
-    if (!result.product) throw new Error("Missing product");
-    setProducts((previous) =>
-      previous.map((product) =>
-        product.id === id ? { ...product, ...result.product } : product,
-      ),
-    );
-    setNotice("Produkten har uppdaterats ♡");
-    setMutationError("");
+    if (!beginMutation()) throw new Error("Busy");
+    try {
+      const result = await updateInventoryItem(id, values);
+      replaceProduct(id, result);
+      setNotice("Produkten har uppdaterats ♡");
+    } finally {
+      finishMutation();
+    }
   }
 
   const cards = [
     {
       label: "Produkttyper",
-      value: filtered.length,
+      value: scoped.length,
       Icon: ShoppingBag,
-      color: "bg-[#FCD4DF] text-[#9b416b]",
+      color: "bg-[#FCD4DF] text-[#803b5b]",
+      selected: stock === "all",
+      onClick: () => changeStock("all"),
     },
     {
       label: "Totalt i lager",
       value: totals.quantity + " st",
       Icon: Package,
-      color: "bg-[#eae1fa] text-[#76569f]",
+      color: "bg-[#eae1fa] text-[#644589]",
     },
     {
       label: "Lagervärde",
       value: money(totals.ore / 100),
       Icon: Coins,
-      color: "bg-[#fcebdc] text-[#99653d]",
+      color: "bg-[#e2f1e7] text-[#426f58]",
+      detail: "Försäljningspris × antal",
+    },
+    {
+      label: "Få kvar",
+      value: counts.low,
+      Icon: AlertCircle,
+      color: "bg-[#fcebdc] text-[#89532d]",
+      detail: "1–" + lowStockLimit + " st",
+      selected: stock === "low",
+      onClick: () => changeStock(stock === "low" ? "all" : "low"),
+    },
+    {
+      label: "Slutsålda",
+      value: counts.empty,
+      Icon: PackageX,
+      color: "bg-[#fbe6ec] text-[#963d62]",
+      detail: "0 st",
+      selected: stock === "empty",
+      onClick: () => changeStock(stock === "empty" ? "all" : "empty"),
     },
   ];
 
   return (
     <SalesLayout section="inventory">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Inventory ♡</h1>
           <p className="mt-2 text-sm text-[#986c84]">
-            Håll koll på era produkter, priser och lagersaldo.
+            Produkter, priser och lagersaldo.
           </p>
         </div>
-        <Link to="/add-new-item" className={primary}>
-          <Plus size={18} /> Lägg till produkt
-        </Link>
-      </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-        {cards.map(({ label, value, Icon, color }, index) => (
-          <div
-            key={label}
-            className={`rounded-2xl p-4 sm:p-5 ${color} ${index === 2 ? "col-span-2 sm:col-span-1" : ""}`}
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={secondary}
+            disabled={loading || busy || Boolean(editing)}
+            onClick={refresh}
           >
-            {createElement(Icon, { size: 22, "aria-hidden": true })}
-            <p className="mt-3 text-sm font-medium">{label}</p>
-            <p className="mt-1 break-words text-xl font-bold tabular-nums sm:text-2xl">
-              {loading || error ? "–" : value}
-            </p>
-            {index === 2 && (
-              <p className="mt-1 text-xs">Försäljningspris × antal</p>
-            )}
-          </div>
+            <RefreshCw size={17} className={loading ? "animate-spin" : ""} />{" "}
+            Uppdatera
+          </button>
+          <Link to="/add-new-item" className={primary}>
+            <Plus size={18} /> Lägg till produkt
+          </Link>
+        </div>
+      </div>
+      {scopedFilters && (
+        <p className="mb-2 text-xs text-[#986c84]">
+          Översikten gäller vald sökning, kategori och maker.
+        </p>
+      )}
+      <div className="grid grid-cols-6 gap-2 sm:grid-cols-3 lg:grid-cols-5 sm:gap-3">
+        {cards.map((card, index) => (
+          <StockTile
+            key={card.label}
+            {...card}
+            wide={index < 2}
+            loading={loading || Boolean(error)}
+          />
         ))}
       </div>
-      <section className={panel + " mt-6"}>
+
+      {/* Alla filter och vyval samlas på samma ställe. */}
+      <section className={panel + " mt-5"}>
         <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <div className="relative">
             <Search
@@ -222,19 +402,15 @@ export default function Inventory() {
             }}
             className={field}
           >
+            <option value="Alla">Alla kategorier</option>
             {categories.map((value) => (
-              <option key={value} value={value}>
-                {value === "Alla" ? "Alla kategorier" : value}
-              </option>
+              <option key={value}>{value}</option>
             ))}
           </select>
           <select
             aria-label="Filtrera lagersaldo"
             value={stock}
-            onChange={(e) => {
-              setStock(e.target.value);
-              setPage(1);
-            }}
+            onChange={(e) => changeStock(e.target.value)}
             className={field}
           >
             <option value="all">Alla lagersaldon</option>
@@ -243,38 +419,80 @@ export default function Inventory() {
             <option value="empty">Slut i lager</option>
           </select>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="mr-1 text-sm font-semibold text-[#986c84]">
-            Maker
-          </span>
-          {makers.map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={maker === value}
-              onClick={() => {
-                setMaker(value);
-                setPage(1);
-              }}
-              className={`rounded-full border border-[#FCD4DF] px-3 py-2 text-sm font-medium ${maker === value ? "bg-[#FCD4DF] text-[#86546e]" : "bg-white text-[#986c84] hover:bg-[#FEF2F6]"}`}
-            >
-              {value}
-            </button>
-          ))}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="mr-1 text-sm font-semibold text-[#986c84]">
+              Maker
+            </span>
+            {["Alla", ...makers].map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={maker === value}
+                onClick={() => {
+                  setMaker(value);
+                  setPage(1);
+                }}
+                className={`rounded-full border border-[#FCD4DF] px-3 py-2 text-sm font-medium ${maker === value ? "bg-[#FCD4DF] text-[#86546e]" : "bg-white text-[#986c84] hover:bg-[#FEF2F6]"}`}
+              >
+                {value}
+              </button>
+            ))}
+          </div>
           {activeFilters && (
             <button
-              className="ml-auto text-sm font-medium text-[#a75e81] underline"
+              className="text-sm font-medium text-[#a75e81] underline"
               onClick={clearFilters}
             >
               Rensa filter
             </button>
           )}
         </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#f4e8ee] pt-3">
+          <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
+            Sortera
+            <select
+              aria-label="Sortera produkter"
+              value={sort}
+              onChange={(e) => {
+                setSort(e.target.value);
+                setPage(1);
+              }}
+              className="rounded-xl border border-[#edcada] bg-white px-3 py-2"
+            >
+              {sorts.map(([value, name]) => (
+                <option key={value} value={value}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div
+            role="group"
+            aria-label="Produktvy"
+            className="flex rounded-xl bg-[#fef2f6] p-1"
+          >
+            {[
+              ["cards", "Kort", LayoutGrid],
+              ["list", "Lista", List],
+            ].map(([value, label, Icon]) => (
+              <button
+                type="button"
+                key={value}
+                aria-pressed={view === value}
+                onClick={() => setView(value)}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold ${view === value ? "bg-[#fcd4df] text-[#86546e]" : "hover:bg-white"}`}
+              >
+                {createElement(Icon, { size: 16, "aria-hidden": true })} {label}
+              </button>
+            ))}
+          </div>
+        </div>
       </section>
       {notice && (
         <p
           role="status"
-          className="mt-4 rounded-xl bg-[#e2f1e7] p-3 text-sm font-medium text-[#426f58]"
+          className="pointer-events-none fixed bottom-4 right-4 z-40 max-w-[calc(100vw-2rem)] rounded-xl border border-[#badbc7] bg-[#e2f1e7] p-3 text-sm text-[#426f58] shadow-lg"
         >
           {notice}
         </p>
@@ -282,24 +500,20 @@ export default function Inventory() {
       {mutationError && (
         <p
           role="alert"
-          className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800"
+          className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-800"
         >
           {mutationError}
         </p>
       )}
-      <div className="mb-4 mt-7 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-3 mt-6 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-bold text-[#86546e]">
           Produkter{" "}
-          <span className="ml-1 text-sm font-medium text-[#986c84]">
+          <span className="text-sm font-medium text-[#986c84]">
             ({filtered.length})
           </span>
         </h2>
-        {!loading && !error && totals.low > 0 && (
-          <span className="rounded-full bg-[#fcebdc] px-3 py-1.5 text-xs font-semibold text-[#99653d]">
-            {totals.low} med högst {lowStockLimit} st i lager
-          </span>
-        )}
       </div>
+
       {loading ? (
         <p role="status" className={panel}>
           Laddar inventering…
@@ -307,14 +521,11 @@ export default function Inventory() {
       ) : error ? (
         <div role="alert" className={panel}>
           <p>{error}</p>
-          <button
-            className={secondary + " mt-3"}
-            onClick={() => setRetry((n) => n + 1)}
-          >
+          <button className={secondary + " mt-3"} onClick={refresh}>
             Försök igen
           </button>
         </div>
-      ) : !groups.length ? (
+      ) : !visible.length ? (
         <div className={panel + " text-center"}>
           <Package className="mx-auto mb-2 text-[#ae6b8c]" size={29} />
           <p className="font-semibold">Inga produkter hittades ♡</p>
@@ -326,40 +537,55 @@ export default function Inventory() {
         </div>
       ) : (
         <>
-          <div className="space-y-6">
+          <div className="space-y-5">
             {groups.map((group) => (
-              <section key={group.maker}>
-                <div className="mb-3 flex items-center gap-2">
-                  <MakerMark maker={group.maker} />
-                  <span className="text-xs text-[#986c84]">
-                    {countsByMaker.get(group.maker)} produkter
-                  </span>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <section key={group.maker ?? "all"}>
+                {group.maker && (
+                  <div className="mb-2 flex items-center gap-2">
+                    <MakerMark maker={group.maker} />
+                    <span className="text-xs text-[#986c84]">
+                      {
+                        filtered.filter(
+                          (p) => (p.maker || "Okänd") === group.maker,
+                        ).length
+                      }{" "}
+                      produkter
+                    </span>
+                  </div>
+                )}
+                <div
+                  className={
+                    view === "list"
+                      ? "grid gap-2"
+                      : "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+                  }
+                >
                   {group.products.map((product) => (
                     <InventoryCard
                       key={product.id}
                       product={product}
+                      compact={view === "list"}
                       onEdit={(p) => {
                         setEditing(p);
                         setNotice("");
                         setMutationError("");
                       }}
                       onDelete={handleDelete}
-                      busy={deleting || Boolean(editing)}
+                      onAdjust={handleAdjust}
+                      busy={busy || Boolean(editing)}
                     />
                   ))}
                 </div>
               </section>
             ))}
           </div>
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#FCD4DF] bg-white p-3 text-xs text-[#986c84]">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#FCD4DF] bg-white p-3 text-xs text-[#986c84]">
             <span>
               Visar {(currentPage - 1) * pageSize + 1}–
               {Math.min(currentPage * pageSize, ordered.length)} av{" "}
               {ordered.length} produkter
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <select
                 aria-label="Produkter per sida"
                 className="rounded-lg border border-[#edcada] p-2"
@@ -402,6 +628,8 @@ export default function Inventory() {
         <InventoryEditDialog
           key={editing.id}
           product={editing}
+          categories={categories}
+          makers={makers}
           onClose={() => setEditing(null)}
           onSave={handleSave}
         />
