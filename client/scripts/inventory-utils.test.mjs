@@ -1,3 +1,4 @@
+// Testar lagervärden, filter och giltiga ändringar av pris och antal.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { filterInventory, groupInventory, inventoryTotals, parseInventoryNumbers, stockStatus } from "../src/components/inventory/inventoryUtils.js";

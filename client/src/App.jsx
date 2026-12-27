@@ -1,3 +1,4 @@
+// Sidornas adresser. Här kopplas varje URL till rätt React-komponent.
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
 import AddProduct from "./pages/AddProduct";
 import SalesDetail from "./pages/SalesDetail";
@@ -25,6 +26,7 @@ function App() {
           <Route path="/inventory" element={<Inventory />} />
           <Route path="/calendar/:date" element={<CalendarDetailPage />} />
           <Route path="/add-monthly-note" element={<AddMonthlyNotes />} />
+          <Route path="/calendar/:date/edit/:eventId" element={<AddEvent />} />
           <Route path="/calendar/:date/add-event" element={<AddEvent />} />
           <Route path={`/add-task/:date`} element={<AddTask />} />
           <Route path="/add-new-item" element={<AddInvItem />} />

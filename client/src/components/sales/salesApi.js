@@ -1,4 +1,4 @@
-// The demo mode uses a separate, local in-memory API, never Railway.
+// Välj API för demo, produktion eller lokal utveckling. Testdata finns i scripts/mock-sales-api.mjs.
 const API_BASE_URL = import.meta.env.MODE === "sales-demo"
   ? "http://127.0.0.1:5055"
   : import.meta.env.PROD
@@ -17,6 +17,7 @@ export const jsonRequest = (method, body) => ({
   body: JSON.stringify(body),
 });
 
+// Separata nycklar hindrar demokonvent från att påverka ordinarie försäljning.
 const storagePrefix = import.meta.env.MODE === "sales-demo" ? "demo:" : "";
 
 export function rememberConvention(id, title) {

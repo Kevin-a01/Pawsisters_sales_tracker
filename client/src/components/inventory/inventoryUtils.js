@@ -1,3 +1,4 @@
+// Lagerregler. Ändra lowStockLimit här för att justera varningen för lågt saldo.
 export const inventoryCategories = ["Virkat", "Stickers", "Pins", "Övrigt"];
 // Inventory already uses T+M; sales registrations use T-M. Keep the saved values.
 export const inventoryMakers = ["T", "M", "T+M"];

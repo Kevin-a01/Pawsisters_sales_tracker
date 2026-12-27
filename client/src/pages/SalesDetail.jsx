@@ -1,3 +1,4 @@
+// Historik för ett konvent. Här hämtas försäljning och topplista för diagrammet.
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -63,6 +64,7 @@ export default function SalesDetail() {
       cancelled = true;
     };
   }, [conId]);
+  // Hitta tidsperioden för hela konventet, även om försäljningen pågick i flera dagar.
   const dates = sales
     .map((s) => dateKey(s.date))
     .filter(Boolean)

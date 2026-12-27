@@ -1,3 +1,4 @@
+// Testar öresavrundning, kombinerade betalsätt och historik över flera dagar.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { filterSales, groupArchives, makerTotal, paymentTotals, sumSales } from "../src/components/sales/salesUtils.js";

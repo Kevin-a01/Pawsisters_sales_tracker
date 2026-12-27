@@ -1,3 +1,4 @@
+// Formulär för en ny lagerprodukt med bild, pris och antal.
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Flower2, Heart, HeartHandshake, ImagePlus, PackagePlus, Sparkles } from "lucide-react";
@@ -32,6 +33,7 @@ export default function AddInvItem() {
 
   const update = (name,value) => setForm(previous => ({...previous,[name]:value}));
 
+  // Hantera bildval och lokal förhandsvisning.
   function chooseImage(e) {
     const file = e.target.files?.[0];
     setImageError("");
@@ -42,6 +44,7 @@ export default function AddInvItem() {
     setImage(file);
   }
 
+  // Skicka bild och formulärvärden tillsammans till lagret.
   async function submit(e) {
     e.preventDefault();
     if (!canSave) return;

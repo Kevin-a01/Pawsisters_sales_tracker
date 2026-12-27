@@ -1,3 +1,4 @@
+// Kalenderns Express-rutter. Klienten använder dem via calendarApi.js.
 const express = require('express');
 const router = express.Router();
 const pool = require('../db');
@@ -6,6 +7,49 @@ router.get('/', (req, res) => {
   res.send('Calender Route is working!');
 });
 
+// De tre närmaste eventen, oberoende av vilken vecka eller månad som visas.
+router.get('/upcoming', async (req, res) => {
+  const { start } = req.query;
+  if (!validDate(start)) return res.status(400).json({ error: 'Ogiltigt startdatum.' });
+  try {
+    const result = await pool.query(
+      'SELECT * FROM calendar_events WHERE date >= $1 ORDER BY date, id LIMIT 3',
+      [start]
+    );
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Fel vid hämtning av kommande event', error);
+    res.status(500).json({ error: 'Kunde inte hämta kommande event.' });
+  }
+});
+
+function validDate(date) {
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const parsed = new Date(date);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+}
+
+// Flytta bara eventet. Uppgifter hör till dagen och kan delas av flera event.
+router.put('/events/:id', async (req, res) => {
+  const { title, date, description = '' } = req.body || {};
+  if (!validDate(date) || typeof title !== 'string' || !title.trim() ||
+      typeof description !== 'string' || !/^\d+$/.test(req.params.id)) {
+    return res.status(400).json({ error: 'Kontrollera namn och datum.' });
+  }
+  try {
+    const result = await pool.query(
+      'UPDATE calendar_events SET date = $1, title = $2, description = $3 WHERE id = $4 RETURNING *',
+      [date, title.trim(), description.trim(), req.params.id]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'Eventet saknas.' });
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Fel vid ändring av event', error);
+    res.status(500).json({ error: 'Kunde inte ändra eventet.' });
+  }
+});
+
+// Ett datumintervall används av både vecko- och månadsvyn.
 router.get('/events', async (req, res) => {
 
   const { start, end } = req.query;

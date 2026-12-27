@@ -1,3 +1,4 @@
+// Lagringens översikt. Varje konvent kan innehålla flera försäljningsdagar.
 import { createElement, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -61,6 +62,7 @@ export default function SalesArchive() {
     .sort()
     .reverse();
   if (initialYear && !years.includes(initialYear)) years.push(initialYear);
+  // År, sökning och sortering bestämmer vilka konvent som visas.
   const visible = archives
     .filter(
       (a) =>

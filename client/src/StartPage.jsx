@@ -1,3 +1,4 @@
+// Startsidan visar kalendern inuti den gemensamma menyn i SalesLayout.
 import Calender from "./components/Calender";
 import SalesLayout from "./components/sales/SalesLayout";
 

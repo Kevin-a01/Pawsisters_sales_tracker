@@ -1,3 +1,4 @@
+// Produktkortet visar bild, skapare och saldo. Inventory.jsx hanterar ändringar.
 import { useState } from "react";
 import { Flower2, HeartHandshake, Package, Pencil, Pin, Sparkles, Sticker, Trash2 } from "lucide-react";
 import { money } from "../sales/salesUtils";

@@ -1,3 +1,4 @@
+// Översiktskorten för totalsumman och respektive skapares andel.
 import { createElement } from "react";
 import { Flower2, Heart, Sparkles } from "lucide-react";
 import { makerTotal, money, sumSales } from "./salesUtils";

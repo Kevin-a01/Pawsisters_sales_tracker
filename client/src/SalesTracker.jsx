@@ -1,3 +1,4 @@
+// Försäljningssidan samlar formulär, lista, summeringar och dialogen för lagring.
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Archive, CalendarHeart, Heart } from "lucide-react";
@@ -52,6 +53,7 @@ export default function SalesTracker() {
     let cancelled = false;
     setLoading(true);
     setError("");
+    // Hämta valt konvents produkter eller hela listan om konvent saknas.
     const id = con.id;
     const validId = id != null && id !== "none" && id !== "new";
     const path = validId
@@ -101,6 +103,7 @@ export default function SalesTracker() {
     }
   };
 
+  // Fyll lagringsdialogen med det aktiva och de senast arkiverade konventen.
   const openStore = async () => {
     setStoreError("");
     setRecent([]);
@@ -127,14 +130,13 @@ export default function SalesTracker() {
       .map((c) => ({ id: String(c.id ?? c.conId), title: c.title })),
   ];
 
+  // Jämför listan med servern innan användaren bekräftar lagringen.
   const store = async () => {
     const destination = destinations.find((c) => c.id === target);
     if (!destination || products.length === 0 || isStoring) return;
     setIsStoring(true);
     setStoreError("");
     try {
-      // The current backend deletes ALL active products after storing.
-      // Refuse to send a partial list or an outdated snapshot.
       const all = await salesRequest("/products");
       const expectedIds = new Set(
         products.map((product) => String(product.id)),
