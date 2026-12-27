@@ -69,8 +69,6 @@ export default function SalesLayout({ children, section = "sales" }) {
         {children}
       </main>
       <footer className="flex flex-wrap items-center justify-center gap-2 px-4 pb-8 text-sm text-[#986c84]">
-        <Heart size={14} aria-hidden="true" /> Made with love for Pawsisters{" "}
-        <span aria-hidden="true">·</span>
         <a
           className="hover:underline"
           href="https://www.instagram.com/pawsisters.shop"
