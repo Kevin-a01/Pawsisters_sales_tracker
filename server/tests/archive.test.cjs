@@ -1,3 +1,4 @@
+// Simulerad databas för att testa arkivering och återställning utan Railway.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

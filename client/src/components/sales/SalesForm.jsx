@@ -1,3 +1,4 @@
+// Registrera en försäljning. Här finns valen för konvent, betalsätt och skapare.
 import { createElement, useEffect, useState } from "react";
 import {
   Banknote,
@@ -17,6 +18,7 @@ import {
 } from "./salesApi";
 import { makerTotal, money } from "./salesUtils";
 
+// Här ändras knapparnas namn och ikoner.
 const payments = [
   { name: "Swish", Icon: Smartphone },
   { name: "Kort", Icon: CreditCard },
@@ -84,6 +86,7 @@ export default function SalesForm({ onSaved }) {
     };
   }, []);
 
+  // Alla obligatoriska val måste vara klara innan knappen aktiveras.
   const canSave =
     !saving &&
     !loading &&
@@ -116,6 +119,7 @@ export default function SalesForm({ onSaved }) {
         setConId(String(id));
         rememberConvention(id, title);
       }
+      // Fälten matchar POST /api/products. Flera betalsätt sparas som en sträng.
       const payload = {
         product: product.trim(),
         price: Math.round(amount * 100) / 100,

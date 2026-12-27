@@ -1,3 +1,4 @@
+// Gemensam layout för alla sidor. Ändra menyval i links och logotypen i header.
 import { createElement } from "react";
 import { NavLink } from "react-router-dom";
 import {
@@ -92,6 +93,7 @@ export default function SalesLayout({ children, section = "sales" }) {
   );
 }
 
+// Gemensamma Tailwind-klasser för kort, formulärfält och knappar.
 export const panel =
   "rounded-3xl border border-[#FCD4DF] bg-white p-4 shadow-sm sm:p-5";
 export const field =

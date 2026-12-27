@@ -1,3 +1,4 @@
+// Lageröversikt med sökning, saldo, produktkort och redigering.
 import { createElement, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -72,6 +73,7 @@ export default function Inventory() {
     };
   }, [retry]);
 
+  // Räkna saldon på alla träffar innan produktkorten delas upp i sidor.
   const filtered = filterInventory(products, { query, category, maker, stock });
   const totals = inventoryTotals(filtered);
   const filteredGroups = groupInventory(filtered);
@@ -129,6 +131,7 @@ export default function Inventory() {
     }
   }
 
+  // Uppdatera det redigerade kortet efter att servern har sparat ändringen.
   async function handleSave(id, values) {
     const result = await updateInventoryItem(id, values);
     if (!result.product) throw new Error("Missing product");

@@ -1,3 +1,4 @@
+// Dialogen för pris och antal. Validera båda fälten innan ändringen skickas.
 import { useState } from "react";
 import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
 import { Heart } from "lucide-react";

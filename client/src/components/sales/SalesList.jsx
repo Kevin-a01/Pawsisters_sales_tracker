@@ -1,3 +1,4 @@
+// Gemensam produktlista för aktiv försäljning och historik. archived styr vilka åtgärder som visas.
 import { useState } from "react";
 import {
   ChevronLeft,
@@ -45,6 +46,7 @@ export default function SalesList({
   ]
     .sort()
     .reverse();
+  // Filtrera före sidindelningen så att alla träffar går att hitta.
   const filtered = filterSales(sales, { query, maker, payment, date });
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pages);

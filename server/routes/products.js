@@ -1,3 +1,4 @@
+// Aktiva försäljningar. POST sparar försäljningen och uppdaterar lagret i samma transaktion.
 
 const express = require('express');
 const router = express.Router();
@@ -19,6 +20,7 @@ router.post('/', async (req, res) => {
 
     // Keep the convention open until this sale has committed. Archiving takes
     // FOR UPDATE on the same row, so a sale cannot use a just-closed convention.
+    // Lås konventet under köpet. Nästa dags försäljning kan registreras utan konvent.
     if (conId) {
       const conventionResult = await client.query(
         'SELECT id FROM cons WHERE id = $1 AND is_completed = FALSE FOR KEY SHARE',

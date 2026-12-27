@@ -1,3 +1,4 @@
+// Lageranrop. Nya produkter skickas med bild som FormData, ändringar som JSON.
 import { jsonRequest, salesRequest } from "../sales/salesApi";
 
 export const getInventory = () => salesRequest("/inventory");

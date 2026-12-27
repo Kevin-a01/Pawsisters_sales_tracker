@@ -1,3 +1,4 @@
+// Arkivering och historik. POST /store flyttar de valda försäljningarna atomärt.
 const express = require('express');
 const router = express.Router();
 const pool = require('../db');
@@ -54,6 +55,7 @@ router.post('/store', async (req, res) => {
 
     // Lock the exact sales being archived. Use their database values, not the
     // price and payment sent by the browser.
+    // Lås raderna och läs pris och betalning direkt från databasen.
     const productResult = await client.query(
       'SELECT id, product, price, payment, maker FROM products WHERE id = ANY($1) ORDER BY id FOR UPDATE',
       [productIds]
@@ -98,6 +100,7 @@ router.post('/store', async (req, res) => {
     // A successful archive closes the active convention as before. If a
     // concurrent sale arrived before we obtained the convention lock, abort
     // the whole archive instead of closing a convention with unsaved sales.
+    // Avbryt hela flytten om fler försäljningar för konventet har tillkommit.
     const closed = await client.query(
       `DELETE FROM cons
        WHERE id = $1

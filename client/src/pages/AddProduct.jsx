@@ -1,3 +1,4 @@
+// Fristående registrering. Samma SalesForm används inne på försäljningssidan.
 import { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import SalesLayout from "../components/sales/SalesLayout";

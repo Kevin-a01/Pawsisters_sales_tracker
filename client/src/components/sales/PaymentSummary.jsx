@@ -1,3 +1,4 @@
+// Betalsättens färger och staplar. Beloppen räknas ut i salesUtils.js.
 import { Banknote, CreditCard, Wallet, Smartphone } from "lucide-react";
 import { panel } from "./SalesLayout";
 import { money, paymentTotals, sumSales } from "./salesUtils";

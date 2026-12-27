@@ -1,4 +1,4 @@
-// Local, disposable sales, calendar and inventory API. No DB or external network.
+// Lokal testserver på port 5055. All exempeldata återställs vid omstart.
 import http from "node:http";
 const port = 5055;
 let nextId = 100;
@@ -30,17 +30,20 @@ const weekDate = (offset) => {
   date.setDate(date.getDate() + offset);
   return [date.getFullYear(), String(date.getMonth()+1).padStart(2,"0"), String(date.getDate()).padStart(2,"0")].join("-");
 };
+// Exempel för kalender och checklista, räknat från veckans måndag.
 let events = [
+  {id: 23,date:weekDate(9),title:"Packa inför konventet",description:"Kontrollera packlistan."},
   {id: 20,date:weekDate(1),title:"Förbereda Artist Alley",description:"Packa produkter, prislappar och material."},
   {id: 21,date:weekDate(4),title:"Pawsisters planering",description:"Gå igenom produkter inför nästa konvent."},
   {id: 22,date:weekDate(5),title:"Artist Alley (test)",description:"Förbered bordet och glöm inte betalningsskyltarna."},
 ];
 let tasks = [
-  {task_id:30,date:weekDate(1),task:"Packa stickers",completed:true},
-  {task_id:31,date:weekDate(1),task:"Skriv ut prislappar",completed:false},
-  {task_id:32,date:weekDate(5),task:"Ta med Swish-skylt",completed:false},
+  {task_id:30,assignee:"T",date:weekDate(1),task:"Packa stickers",completed:true},
+  {task_id:31,assignee:"M",date:weekDate(1),task:"Skriv ut prislappar",completed:false},
+  {task_id:32,assignee:"T-M",date:weekDate(5),task:"Ta med Swish-skylt",completed:false},
   {task_id:33,date:weekDate(5),task:"Packa displayställ",completed:false},
 ];
+// Exempelprodukter för lagersidan.
 let inventory = [
   ["Cat Sticker",30,24,"Stickers","T"],
   ["Bunny Sticker",35,4,"Stickers","T"],
@@ -95,6 +98,20 @@ const server = http.createServer(async (req,res)=>{
       stored.push(...selected.map(s=>({...s,conId:Number(conId),title:conTitle,date:conDate,end_date:conDate,id:nextId++})));
       active=[]; cons=cons.filter(c=>c.id!==Number(conId));return reply(201,{message:"Stored"});
     }
+    // Kalendern använder samma adresser som server/routes/calendar.js.
+    if (req.method === "GET" && path === "/api/calendar/upcoming") {
+      const start = url.searchParams.get("start");
+      return reply(200, events.filter(event => event.date >= start)
+        .sort((a,b) => a.date.localeCompare(b.date) || a.id-b.id).slice(0,3));
+    }
+    if (req.method === "PUT" && /^\/api\/calendar\/events\/\d+$/.test(path)) {
+      const event = events.find(item => item.id === Number(path.split("/").at(-1)));
+      if (!event) return reply(404, {error:"Eventet saknas"});
+      const { date, title, description = "" } = await readBody(req);
+      if (!date || !title?.trim()) return reply(400, {error:"Kontrollera datum och namn"});
+      Object.assign(event, {date, title:title.trim(), description:description.trim()});
+      return reply(200, event);
+    }
     if(req.method==="GET"&&path==="/api/calendar/events"){
       const start=url.searchParams.get("start"),end=url.searchParams.get("end");
       if(!start||!end)return reply(400,{err:"Missing date range"});
@@ -118,15 +135,19 @@ const server = http.createServer(async (req,res)=>{
       const date=path.split("/").at(-1);return reply(200,{task:tasks.filter(task=>task.date===date)});
     }
     if(req.method==="POST"&&path==="/api/tasks"){
-      const {date,task}=await readBody(req);
+      const {date,task,assignee=null}=await readBody(req);
       if(!date||!task)return reply(400,{error:"Missing required fields"});
-      const item={task_id:nextId++,date,task,completed:false};tasks.push(item);return reply(200,{message:"Uppgift sparad",task:item});
+      const item={task_id:nextId++,date,task,assignee,completed:false};tasks.push(item);return reply(200,{message:"Uppgift sparad",task:item});
     }
     if(req.method==="PUT"&&/^\/api\/tasks\/\d+$/.test(path)){
-      const id=Number(path.split("/").at(-1)),{completed}=await readBody(req);
+      const id=Number(path.split("/").at(-1)),{completed,assignee}=await readBody(req);
       const item=tasks.find(task=>task.task_id===id);
       if(!item)return reply(404,{error:"Task not found"});
-      item.completed=completed;return reply(200,{task:item});
+      if (assignee !== undefined) {
+        if (![null,"T","M","T-M"].includes(assignee)) return reply(400,{error:"Ogiltig ansvarig"});
+        item.assignee = assignee;
+      } else item.completed = completed;
+      return reply(200,{task:item});
     }
     if(req.method==="DELETE"&&path.startsWith("/api/tasks/date/")){
       const date=path.split("/").at(-1);tasks=tasks.filter(task=>task.date!==date);return reply(200,{task:[]});

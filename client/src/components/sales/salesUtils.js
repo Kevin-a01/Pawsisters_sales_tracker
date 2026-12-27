@@ -1,9 +1,11 @@
+// Försäljningens beräkningar, sökfilter och gruppering av historiken.
 export const makers = ["T", "M", "T-M"];
 export const methods = ["Swish", "Kort", "Kontant"];
 
 export const money = (amount) =>
   new Intl.NumberFormat("sv-SE", { style: "currency", currency: "SEK", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount);
 
+// Räkna i hela ören. Vid delning får T ett eventuellt udda öre.
 const ore = (amount) => Math.round((Number(amount) || 0) * 100);
 export const sumSales = (sales) => sales.reduce((sum, sale) => sum + ore(sale.price), 0) / 100;
 
@@ -22,6 +24,7 @@ export function makerTotal(sales, maker) {
 export const paymentMethods = (payment) =>
   String(payment ?? "").split(",").map((method) => method.trim()).filter(Boolean);
 
+// Flera betalsätt på en rad räknas en gång under kombinerade betalningar.
 export function paymentTotals(sales) {
   const groups = [...methods, "Kombinerade / övriga"];
   return groups.map((name) => ({
@@ -45,6 +48,7 @@ export function filterSales(sales, { query = "", maker = "", payment = "", date 
   );
 }
 
+// Gruppera efter konventets id så att flera dagar hamnar i samma arkiv.
 export function groupArchives(sales) {
   const grouped = new Map();
   for (const sale of sales) {
