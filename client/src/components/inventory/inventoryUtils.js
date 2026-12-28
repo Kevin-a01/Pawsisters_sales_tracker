@@ -50,9 +50,12 @@ export function filterInventory(
       (maker === "Alla" || product.maker === maker) &&
       (category === "Alla" || product.category === category) &&
       (stock === "all" || stockStatus(product.quantity) === stock) &&
-      String(product.name ?? "")
+      (String(product.name ?? "")
         .toLowerCase()
-        .includes(term),
+        .includes(term) ||
+        String(product.groupName ?? "")
+          .toLowerCase()
+          .includes(term)),
   );
 }
 
@@ -123,4 +126,61 @@ export function changedInventoryFields(original, edited) {
   }
   if ("quantity" in fields) fields.expectedQuantity = Number(original.quantity);
   return fields;
+}
+
+// Skapa kort för fristående produkter och ett kort per produktgrupp.
+// Filter gäller de faktiska varianterna. En träff på gruppnamnet matchar alla dess varianter.
+export function inventoryEntries(
+  products,
+  variantGroups,
+  filtered,
+  sort,
+  showEmptyGroup = () => false,
+) {
+  const lookup = new Map(
+    variantGroups.map((group) => [String(group.id), group]),
+  );
+  const matches = new Map();
+  const members = new Map();
+  const entries = [];
+  for (const product of products) {
+    const id = String(product.group_id);
+    if (!lookup.has(id)) continue;
+    if (!members.has(id)) members.set(id, []);
+    members.get(id).push(product);
+  }
+  for (const product of filtered) {
+    const id = String(product.group_id);
+    if (!lookup.has(id)) {
+      entries.push({ ...product, key: "product:" + product.id, product });
+      continue;
+    }
+    if (!matches.has(id)) matches.set(id, []);
+    matches.get(id).push(product);
+  }
+  for (const group of variantGroups) {
+    const id = String(group.id);
+    const all = members.get(id) || [];
+    const matching = matches.get(id) || [];
+    if (!matching.length && (all.length || !showEmptyGroup(group))) continue;
+    const makers = [...new Set(matching.map((p) => p.maker || "Okänd"))];
+    const prices = matching.map((p) => Number(p.price)).filter(Number.isFinite);
+    entries.push({
+      key: "group:" + id,
+      id: matching.length ? Math.max(...matching.map((p) => Number(p.id))) : 0,
+      name: group.name,
+      maker:
+        makers.length === 1 ? makers[0] : makers.length > 1 ? "Flera" : "Okänd",
+      price: prices.length
+        ? sort === "price-high"
+          ? Math.max(...prices)
+          : Math.min(...prices)
+        : 0,
+      quantity: inventoryTotals(matching).quantity,
+      group,
+      matching,
+      members: all,
+    });
+  }
+  return sortInventory(entries, sort);
 }

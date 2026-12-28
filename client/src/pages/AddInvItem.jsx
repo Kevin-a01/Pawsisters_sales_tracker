@@ -1,19 +1,72 @@
 // Formulär för en ny lagerprodukt med bild, pris och antal.
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Flower2, Heart, HeartHandshake, ImagePlus, PackagePlus, Sparkles } from "lucide-react";
-import SalesLayout, { field, panel, primary, secondary } from "../components/sales/SalesLayout";
-import { addInventoryItem } from "../components/inventory/inventoryApi";
-import { inventoryCategories, parseInventoryNumbers } from "../components/inventory/inventoryUtils";
+import {
+  Link,
+  useNavigate,
+  useLocation,
+  useSearchParams,
+} from "react-router-dom";
+import {
+  Flower2,
+  Heart,
+  HeartHandshake,
+  ImagePlus,
+  PackagePlus,
+  Sparkles,
+} from "lucide-react";
+import SalesLayout, {
+  field,
+  panel,
+  primary,
+  secondary,
+} from "../components/sales/SalesLayout";
+import {
+  addInventoryItem,
+  getInventoryGroups,
+} from "../components/inventory/inventoryApi";
+import {
+  inventoryCategories,
+  parseInventoryNumbers,
+} from "../components/inventory/inventoryUtils";
 
 const makers = [
-  {name:"T",Icon:Sparkles,active:"border-[#9677bf] bg-[#eae1fa]",color:"text-[#76569f]"},
-  {name:"M",Icon:Flower2,active:"border-[#bd946f] bg-[#fcebdc]",color:"text-[#99653d]"},
-  {name:"T+M",Icon:HeartHandshake,active:"border-[#7aaf91] bg-[#e2f1e7]",color:"text-[#507e66]"},
+  {
+    name: "T",
+    Icon: Sparkles,
+    active: "border-[#9677bf] bg-[#eae1fa]",
+    color: "text-[#76569f]",
+  },
+  {
+    name: "M",
+    Icon: Flower2,
+    active: "border-[#bd946f] bg-[#fcebdc]",
+    color: "text-[#99653d]",
+  },
+  {
+    name: "T+M",
+    Icon: HeartHandshake,
+    active: "border-[#7aaf91] bg-[#e2f1e7]",
+    color: "text-[#507e66]",
+  },
 ];
 
 export default function AddInvItem() {
-  const [form, setForm] = useState({name:"",category:"",quantity:"",price:"",maker:""});
+  const [params] = useSearchParams();
+  const { state } = useLocation();
+  const requestedGroup = params.get("group") || "";
+  const [form, setForm] = useState({
+    name: "",
+    category: inventoryCategories.includes(state?.category)
+      ? state.category
+      : "",
+    quantity: "",
+    price: String(state?.price ?? ""),
+    maker: makers.some((item) => item.name === state?.maker) ? state.maker : "",
+    group_id: requestedGroup,
+  });
+  const [groups, setGroups] = useState([]);
+  const [groupsReady, setGroupsReady] = useState(false);
+  const [groupsError, setGroupsError] = useState(false);
   const [image, setImage] = useState(null);
   const [preview, setPreview] = useState("");
   const [saving, setSaving] = useState(false);
@@ -21,25 +74,67 @@ export default function AddInvItem() {
   const [imageError, setImageError] = useState("");
   const navigate = useNavigate();
   const values = parseInventoryNumbers(form.price, form.quantity);
-  const canSave = !saving && form.name.trim() && form.category && form.maker && image && values;
+  const selectedGroup = groups.find(
+    (group) => String(group.id) === form.group_id,
+  );
+  const canSave =
+    !saving &&
+    form.name.trim() &&
+    form.category &&
+    form.maker &&
+    image &&
+    values &&
+    (!form.group_id || Boolean(selectedGroup));
+  const returnPath = requestedGroup
+    ? "/inventory?group=" + encodeURIComponent(requestedGroup)
+    : "/inventory";
 
-  useEffect(() => { document.title = "Pawsisters – Ny lagerprodukt"; }, []);
   useEffect(() => {
-    if (!image) { setPreview(""); return; }
+    let cancelled = false;
+    getInventoryGroups()
+      .then((data) => {
+        if (!cancelled) setGroups(data);
+      })
+      .catch(() => {
+        if (!cancelled) setGroupsError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setGroupsReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    document.title = "Pawsisters – Ny lagerprodukt";
+  }, []);
+  useEffect(() => {
+    if (!image) {
+      setPreview("");
+      return;
+    }
     const url = URL.createObjectURL(image);
     setPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [image]);
 
-  const update = (name,value) => setForm(previous => ({...previous,[name]:value}));
+  const update = (name, value) =>
+    setForm((previous) => ({ ...previous, [name]: value }));
 
   // Hantera bildval och lokal förhandsvisning.
   function chooseImage(e) {
     const file = e.target.files?.[0];
     setImageError("");
-    if (!file) { setImage(null); return; }
-    if (!["image/jpeg","image/png"].includes(file.type)) {
-      setImage(null); setImageError("Välj en bild i JPG- eller PNG-format."); e.target.value=""; return;
+    if (!file) {
+      setImage(null);
+      return;
+    }
+    if (!["image/jpeg", "image/png"].includes(file.type)) {
+      setImage(null);
+      setImageError("Välj en bild i JPG- eller PNG-format.");
+      e.target.value = "";
+      return;
     }
     setImage(file);
   }
@@ -52,49 +147,257 @@ export default function AddInvItem() {
     setError("");
     try {
       const data = new FormData();
-      data.append("name",form.name.trim());
-      data.append("category",form.category);
-      data.append("quantity",String(values.quantity));
-      data.append("price",String(values.price));
-      data.append("maker",form.maker);
-      data.append("image",image);
+      data.append("name", form.name.trim());
+      data.append("category", form.category);
+      data.append("quantity", String(values.quantity));
+      data.append("price", String(values.price));
+      data.append("maker", form.maker);
+      data.append("image", image);
+      if (form.group_id) data.append("group_id", form.group_id);
       await addInventoryItem(data);
-      navigate("/inventory");
-    } catch { setError("Kunde inte spara produkten. Kontrollera anslutningen och bilden."); }
-    finally { setSaving(false); }
+      navigate(
+        form.group_id
+          ? "/inventory?group=" + encodeURIComponent(form.group_id)
+          : "/inventory",
+      );
+    } catch {
+      setError(
+        "Kunde inte spara produkten. Kontrollera anslutningen och bilden.",
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
-  return <SalesLayout section="inventory">
-    <div className="mx-auto max-w-2xl">
-      <Link to="/inventory" className={secondary + " mb-5"}>Tillbaka till Inventory</Link>
-      <section className={panel}>
-        <div className="mb-5 flex items-center gap-3"><div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FCD4DF] text-[#a75e81]"><PackagePlus size={24}/></div><div><h1 className="text-xl font-bold text-[#86546e]">Ny lagerprodukt ♡</h1><p className="mt-1 text-sm text-[#986c84]">Lägg till en produkt i inventeringen.</p></div></div>
-        <form className="space-y-4" onSubmit={submit}>
-          <div><label htmlFor="inv-name" className="mb-1.5 block text-sm font-semibold">Produktnamn</label><input id="inv-name" className={field} value={form.name} onChange={e => update("name",e.target.value)} placeholder="T.ex. Strawberry Sticker" required/></div>
-          <div><label htmlFor="inv-category" className="mb-1.5 block text-sm font-semibold">Kategori</label><select id="inv-category" className={field} value={form.category} onChange={e => update("category",e.target.value)} required><option value="">Välj kategori</option>{inventoryCategories.map(category => <option key={category}>{category}</option>)}</select></div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><label htmlFor="inv-price" className="mb-1.5 block text-sm font-semibold">Pris (kr)</label><input id="inv-price" className={field} inputMode="decimal" placeholder="0" value={form.price} onChange={e => update("price",e.target.value)} required/></div>
-            <div><label htmlFor="inv-quantity" className="mb-1.5 block text-sm font-semibold">Antal i lager</label><input id="inv-quantity" className={field} inputMode="numeric" placeholder="0" value={form.quantity} onChange={e => update("quantity",e.target.value)} required/></div>
-          </div>
-          {form.price && form.quantity && !values && <p className="text-sm text-red-800">Ange ett giltigt pris och ett helt antal (0 eller mer).</p>}
-          <fieldset>
-            <legend className="mb-2 text-sm font-semibold">Maker</legend>
-            <div className="grid grid-cols-3 gap-2">
-              {makers.map(item => <button type="button" key={item.name} aria-pressed={form.maker===item.name} onClick={() => update("maker",item.name)} className={`flex min-w-0 flex-col items-center gap-2 rounded-xl border-2 p-3 font-semibold ${item.color} ${form.maker===item.name ? item.active : "border-[#f6e5ed] bg-white hover:bg-[#FEF2F6]"}`}><item.Icon size={22}/>{item.name}</button>)}
+  return (
+    <SalesLayout section="inventory">
+      <div className="mx-auto max-w-2xl">
+        <Link to={returnPath} className={secondary + " mb-5"}>
+          {requestedGroup
+            ? "Tillbaka till produktgruppen"
+            : "Tillbaka till Inventory"}
+        </Link>
+        <section className={panel}>
+          <div className="mb-5 flex items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FCD4DF] text-[#a75e81]">
+              <PackagePlus size={24} />
             </div>
-          </fieldset>
-          <div>
-            <label htmlFor="inv-image" className="mb-2 block text-sm font-semibold">Produktbild</label>
-            <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-[#d99ab8] bg-[#FEF2F6] p-4 sm:flex-row">
-              {preview ? <img src={preview} alt="Förhandsvisning av produktbild" className="h-24 w-24 shrink-0 rounded-xl bg-white object-contain"/> : <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-white text-[#ae6b8c]"><ImagePlus size={30}/></div>}
-              <div className="w-full min-w-0 flex-1"><input id="inv-image" type="file" accept="image/jpeg,image/png" onChange={chooseImage} required className="block w-full text-sm text-[#986c84] file:mr-2 file:rounded-lg file:border-0 file:bg-white file:px-3 file:py-2 file:font-semibold file:text-[#86546e]"/><p className="mt-2 text-xs text-[#986c84]">JPG eller PNG</p>{image && <p className="mt-1 break-all text-xs text-[#986c84]">{image.name}</p>}</div>
+            <div>
+              <h1 className="text-xl font-bold text-[#86546e]">
+                {requestedGroup ? "Ny variant ♡" : "Ny lagerprodukt ♡"}
+              </h1>
+              <p className="mt-1 text-sm text-[#986c84]">
+                {selectedGroup
+                  ? selectedGroup.name + " · eget lagersaldo och pris"
+                  : "Lägg till en produkt i inventeringen."}
+              </p>
             </div>
-            {imageError && <p role="alert" className="mt-2 text-sm text-red-800">{imageError}</p>}
           </div>
-          {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-          <button type="submit" className={primary + " w-full"} disabled={!canSave}><Heart size={17}/> {saving ? "Sparar…" : "Spara produkt"}</button>
-        </form>
-      </section>
-    </div>
-  </SalesLayout>;
+          <form className="space-y-4" onSubmit={submit}>
+            <div>
+              <label
+                htmlFor="inv-name"
+                className="mb-1.5 block text-sm font-semibold"
+              >
+                Produktnamn
+              </label>
+              <input
+                id="inv-name"
+                className={field}
+                value={form.name}
+                onChange={(e) => update("name", e.target.value)}
+                placeholder={
+                  requestedGroup
+                    ? "T.ex. Vaporeon Sticker"
+                    : "T.ex. Strawberry Sticker"
+                }
+                required
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="inv-group"
+                className="mb-1.5 block text-sm font-semibold"
+              >
+                Produktgrupp (valfritt)
+              </label>
+              <select
+                id="inv-group"
+                className={field}
+                value={form.group_id}
+                disabled={!groupsReady}
+                onChange={(e) => update("group_id", e.target.value)}
+              >
+                <option value="">Ingen grupp (fristående)</option>
+                {form.group_id && !selectedGroup && (
+                  <option value={form.group_id}>
+                    {groupsReady ? "Gruppen saknas" : "Laddar grupp…"}
+                  </option>
+                )}
+                {groups.map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {group.name}
+                  </option>
+                ))}
+              </select>
+              {groupsError ? (
+                <p className="mt-1 text-xs text-[#986c84]">
+                  Grupper är inte tillgängliga. Du kan fortfarande skapa en
+                  fristående produkt.
+                </p>
+              ) : requestedGroup &&
+                groupsReady &&
+                !selectedGroup &&
+                form.group_id ? (
+                <p role="alert" className="mt-1 text-xs text-red-800">
+                  Gruppen finns inte längre. Välj en annan grupp eller
+                  fristående.
+                </p>
+              ) : (
+                <p className="mt-1 text-xs text-[#986c84]">
+                  Skriv ett unikt produktnamn för varje variant så att
+                  försäljningen kan matcha rätt lagerrad.
+                </p>
+              )}
+            </div>
+            <div>
+              <label
+                htmlFor="inv-category"
+                className="mb-1.5 block text-sm font-semibold"
+              >
+                Kategori
+              </label>
+              <select
+                id="inv-category"
+                className={field}
+                value={form.category}
+                onChange={(e) => update("category", e.target.value)}
+                required
+              >
+                <option value="">Välj kategori</option>
+                {inventoryCategories.map((category) => (
+                  <option key={category}>{category}</option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="inv-price"
+                  className="mb-1.5 block text-sm font-semibold"
+                >
+                  Pris (kr)
+                </label>
+                <input
+                  id="inv-price"
+                  className={field}
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={form.price}
+                  onChange={(e) => update("price", e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="inv-quantity"
+                  className="mb-1.5 block text-sm font-semibold"
+                >
+                  Antal i lager
+                </label>
+                <input
+                  id="inv-quantity"
+                  className={field}
+                  inputMode="numeric"
+                  placeholder="0"
+                  value={form.quantity}
+                  onChange={(e) => update("quantity", e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+            {form.price && form.quantity && !values && (
+              <p className="text-sm text-red-800">
+                Ange ett giltigt pris och ett helt antal (0 eller mer).
+              </p>
+            )}
+            <fieldset>
+              <legend className="mb-2 text-sm font-semibold">Maker</legend>
+              <div className="grid grid-cols-3 gap-2">
+                {makers.map((item) => (
+                  <button
+                    type="button"
+                    key={item.name}
+                    aria-pressed={form.maker === item.name}
+                    onClick={() => update("maker", item.name)}
+                    className={`flex min-w-0 flex-col items-center gap-2 rounded-xl border-2 p-3 font-semibold ${item.color} ${form.maker === item.name ? item.active : "border-[#f6e5ed] bg-white hover:bg-[#FEF2F6]"}`}
+                  >
+                    <item.Icon size={22} />
+                    {item.name}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <div>
+              <label
+                htmlFor="inv-image"
+                className="mb-2 block text-sm font-semibold"
+              >
+                Produktbild
+              </label>
+              <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-[#d99ab8] bg-[#FEF2F6] p-4 sm:flex-row">
+                {preview ? (
+                  <img
+                    src={preview}
+                    alt="Förhandsvisning av produktbild"
+                    className="h-24 w-24 shrink-0 rounded-xl bg-white object-contain"
+                  />
+                ) : (
+                  <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-white text-[#ae6b8c]">
+                    <ImagePlus size={30} />
+                  </div>
+                )}
+                <div className="w-full min-w-0 flex-1">
+                  <input
+                    id="inv-image"
+                    type="file"
+                    accept="image/jpeg,image/png"
+                    onChange={chooseImage}
+                    required
+                    className="block w-full text-sm text-[#986c84] file:mr-2 file:rounded-lg file:border-0 file:bg-white file:px-3 file:py-2 file:font-semibold file:text-[#86546e]"
+                  />
+                  <p className="mt-2 text-xs text-[#986c84]">JPG eller PNG</p>
+                  {image && (
+                    <p className="mt-1 break-all text-xs text-[#986c84]">
+                      {image.name}
+                    </p>
+                  )}
+                </div>
+              </div>
+              {imageError && (
+                <p role="alert" className="mt-2 text-sm text-red-800">
+                  {imageError}
+                </p>
+              )}
+            </div>
+            {error && (
+              <p
+                role="alert"
+                className="rounded-xl bg-red-50 p-3 text-sm text-red-800"
+              >
+                {error}
+              </p>
+            )}
+            <button
+              type="submit"
+              className={primary + " w-full"}
+              disabled={!canSave}
+            >
+              <Heart size={17} /> {saving ? "Sparar…" : "Spara produkt"}
+            </button>
+          </form>
+        </section>
+      </div>
+    </SalesLayout>
+  );
 }

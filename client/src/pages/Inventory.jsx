@@ -1,12 +1,13 @@
 // Lageröversikt med sökning, sortering, snabbjustering och redigering.
 import { createElement, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   ChevronLeft,
   ChevronRight,
   Coins,
   LayoutGrid,
+  Layers3,
   List,
   Package,
   Plus,
@@ -26,8 +27,15 @@ import InventoryCard, {
   MakerMark,
 } from "../components/inventory/InventoryCard";
 import InventoryEditDialog from "../components/inventory/InventoryEditDialog";
+import InventoryGroupCard from "../components/inventory/InventoryGroupCard";
+import InventoryGroupDetail from "../components/inventory/InventoryGroupDetail";
+import InventoryGroupDialog from "../components/inventory/InventoryGroupDialog";
 import {
   adjustInventoryStock,
+  getInventoryGroups,
+  createInventoryGroup,
+  renameInventoryGroup,
+  deleteInventoryGroup,
   deleteInventoryItem,
   getInventory,
   updateInventoryItem,
@@ -35,10 +43,10 @@ import {
 import {
   filterInventory,
   inventoryCategories,
+  inventoryEntries,
   inventoryMakers,
   inventoryTotals,
   inventoryStatusCounts,
-  sortInventory,
   lowStockLimit,
 } from "../components/inventory/inventoryUtils";
 
@@ -102,6 +110,11 @@ function StockTile({
 
 export default function Inventory() {
   const [products, setProducts] = useState([]);
+  const [params, setParams] = useSearchParams();
+  const activeGroupId = params.get("group");
+  const [variantGroups, setVariantGroups] = useState([]);
+  const [groupsError, setGroupsError] = useState(false);
+  const [groupDialog, setGroupDialog] = useState(null);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("Alla");
   const [maker, setMaker] = useState("Alla");
@@ -151,16 +164,21 @@ export default function Inventory() {
     let cancelled = false;
     setLoading(true);
     setError("");
-    getInventory()
-      .then((data) => {
-        if (!cancelled) setProducts(data);
-      })
-      .catch(() => {
-        if (!cancelled) setError("Kunde inte hämta inventeringen.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    setGroupsError(false);
+    // Hämta grupper separat: gamla lagerfunktioner fungerar även innan migrering.
+    Promise.allSettled([getInventory(), getInventoryGroups()]).then(
+      ([inventory, groups]) => {
+        if (cancelled) return;
+        if (inventory.status === "fulfilled") setProducts(inventory.value);
+        else setError("Kunde inte hämta inventeringen.");
+        if (groups.status === "fulfilled") setVariantGroups(groups.value);
+        else {
+          setVariantGroups([]);
+          setGroupsError(true);
+        }
+        setLoading(false);
+      },
+    );
     return () => {
       cancelled = true;
     };
@@ -168,11 +186,29 @@ export default function Inventory() {
 
   // Lagerstatuskorten räknar inom sökning, kategori och maker, men inte valt saldofilter.
   // Därmed kan man växla mellan Få kvar och Slutsålda utan att antalen försvinner.
-  const scoped = filterInventory(products, { query, category, maker });
+  const groupMap = new Map(
+    variantGroups.map((group) => [String(group.id), group]),
+  );
+  const withGroupNames = products.map((product) => ({
+    ...product,
+    groupName: groupMap.get(String(product.group_id))?.name,
+  }));
+  const scoped = filterInventory(withGroupNames, { query, category, maker });
   const totals = inventoryTotals(scoped);
   const counts = inventoryStatusCounts(scoped);
   const filtered = filterInventory(scoped, { stock });
-  const ordered = sortInventory(filtered, sort);
+  // Gruppera före sidindelning så att en hel serie alltid tar en enda plats.
+  const ordered = inventoryEntries(
+    withGroupNames,
+    variantGroups,
+    filtered,
+    sort,
+    (group) =>
+      maker === "Alla" &&
+      category === "Alla" &&
+      stock === "all" &&
+      group.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
   const pages = Math.max(1, Math.ceil(ordered.length / pageSize));
   const currentPage = Math.min(page, pages);
   const visible = ordered.slice(
@@ -181,15 +217,19 @@ export default function Inventory() {
   );
   const groups =
     sort === "maker"
-      ? [...new Set(visible.map((product) => product.maker || "Okänd"))].map(
+      ? [...new Set(visible.map((entry) => entry.maker || "Okänd"))].map(
           (value) => ({
             maker: value,
-            products: visible.filter(
-              (product) => (product.maker || "Okänd") === value,
+            entries: visible.filter(
+              (entry) => (entry.maker || "Okänd") === value,
             ),
           }),
         )
-      : [{ maker: null, products: visible }];
+      : [{ maker: null, entries: visible }];
+  const activeGroup = groupMap.get(activeGroupId);
+  const activeMembers = activeGroup
+    ? products.filter((p) => String(p.group_id) === activeGroupId)
+    : [];
   const categories = [
     ...new Set([
       ...inventoryCategories,
@@ -292,6 +332,183 @@ export default function Inventory() {
     }
   }
 
+  function openEdit(product) {
+    setEditing(product);
+    setNotice("");
+    setMutationError("");
+  }
+
+  // Gruppering påverkar bara group_id, aldrig pris, bild eller lagersaldo.
+  async function saveGroup(name) {
+    if (!beginMutation()) throw new Error("Busy");
+    try {
+      if (groupDialog.group) {
+        const { group } = await renameInventoryGroup(
+          groupDialog.group.id,
+          name,
+        );
+        setVariantGroups((previous) =>
+          previous.map((item) => (item.id === group.id ? group : item)),
+        );
+        setNotice("Gruppnamnet har uppdaterats.");
+      } else {
+        const { group, product } = await createInventoryGroup(
+          name,
+          groupDialog.product?.id ?? null,
+        );
+        setVariantGroups((previous) => [...previous, group]);
+        if (product) replaceProduct(product.id, { product });
+        setParams({ group: String(group.id) });
+        setNotice("Produktgruppen har skapats ♡");
+      }
+    } finally {
+      finishMutation();
+    }
+  }
+
+  async function attachProduct(product) {
+    if (!beginMutation()) return false;
+    try {
+      const result = await updateInventoryItem(product.id, {
+        group_id: activeGroup.id,
+        expectedGroupId: null,
+      });
+      replaceProduct(product.id, result);
+      setNotice("Produkten har lagts till i gruppen.");
+      return true;
+    } catch {
+      setMutationError(
+        "Kunde inte lägga till produkten. Uppdatera lagret och försök igen.",
+      );
+      return false;
+    } finally {
+      finishMutation();
+    }
+  }
+
+  async function removeGroup() {
+    if (
+      !window.confirm(
+        `Ta bort gruppen "${activeGroup.name}"? Alla dess produkter behålls som fristående produkter.`,
+      ) ||
+      !beginMutation()
+    )
+      return;
+    try {
+      await deleteInventoryGroup(activeGroup.id);
+      setVariantGroups((previous) =>
+        previous.filter((group) => group.id !== activeGroup.id),
+      );
+      setProducts((previous) =>
+        previous.map((p) =>
+          String(p.group_id) === activeGroupId ? { ...p, group_id: null } : p,
+        ),
+      );
+      setParams({});
+      setNotice("Gruppen har tagits bort. Produkterna finns kvar.");
+    } catch {
+      setMutationError("Kunde inte ta bort gruppen. Uppdatera lagret.");
+    } finally {
+      finishMutation();
+    }
+  }
+
+  const dialogs = (
+    <>
+      {editing && (
+        <InventoryEditDialog
+          key={editing.id}
+          product={editing}
+          categories={categories}
+          makers={makers}
+          variantGroups={variantGroups}
+          groupsAvailable={!groupsError && !loading}
+          onClose={() => setEditing(null)}
+          onSave={handleSave}
+        />
+      )}
+      {groupDialog && (
+        <InventoryGroupDialog
+          group={groupDialog.group}
+          product={groupDialog.product}
+          onClose={() => setGroupDialog(null)}
+          onSave={saveGroup}
+        />
+      )}
+    </>
+  );
+  const feedback = (
+    <>
+      {notice && (
+        <p
+          role="status"
+          className="pointer-events-none fixed bottom-4 right-4 z-40 max-w-[calc(100vw-2rem)] rounded-xl border border-[#badbc7] bg-[#e2f1e7] p-3 text-sm text-[#426f58] shadow-lg"
+        >
+          {notice}
+        </p>
+      )}
+      {mutationError && (
+        <p
+          role="alert"
+          className="my-3 rounded-xl bg-red-50 p-3 text-sm text-red-800"
+        >
+          {mutationError}
+        </p>
+      )}
+    </>
+  );
+
+  // En egen detaljvy för gruppen, med URL som kan laddas om efter en ny variant.
+  if (activeGroupId)
+    return (
+      <SalesLayout section="inventory">
+        {loading ? (
+          <p role="status" className={panel}>
+            Laddar produktgruppen…
+          </p>
+        ) : error || groupsError || !activeGroup ? (
+          <div role="alert" className={panel}>
+            <p>
+              {error ||
+                (groupsError
+                  ? "Produktgrupper kunde inte hämtas."
+                  : "Produktgruppen finns inte längre.")}
+            </p>
+            <Link to="/inventory" className={secondary + " mt-3"}>
+              Tillbaka till Inventory
+            </Link>
+            <button
+              type="button"
+              className={secondary + " mt-3 ml-2"}
+              onClick={refresh}
+            >
+              Uppdatera
+            </button>
+          </div>
+        ) : (
+          <>
+            {feedback}
+            <InventoryGroupDetail
+              key={activeGroupId}
+              group={activeGroup}
+              members={activeMembers}
+              available={products.filter((p) => p.group_id == null)}
+              busy={busy || Boolean(editing) || Boolean(groupDialog)}
+              onAttach={attachProduct}
+              onRename={() => setGroupDialog({ group: activeGroup })}
+              onRemoveGroup={removeGroup}
+              onEdit={openEdit}
+              onDelete={handleDelete}
+              onAdjust={handleAdjust}
+              view={view}
+              onChangeView={setView}
+            />
+          </>
+        )}
+        {dialogs}
+      </SalesLayout>
+    );
+
   const cards = [
     {
       label: "Produkttyper",
@@ -353,11 +570,28 @@ export default function Inventory() {
             <RefreshCw size={17} className={loading ? "animate-spin" : ""} />{" "}
             Uppdatera
           </button>
+          <button
+            type="button"
+            className={secondary}
+            disabled={loading || busy || groupsError || Boolean(error)}
+            onClick={() => setGroupDialog({})}
+          >
+            <Layers3 size={17} /> Ny grupp
+          </button>
           <Link to="/add-new-item" className={primary}>
             <Plus size={18} /> Lägg till produkt
           </Link>
         </div>
       </div>
+      {groupsError && !loading && (
+        <p
+          role="status"
+          className="mb-3 rounded-xl bg-[#fcebdc] p-3 text-sm text-[#89532d]"
+        >
+          Produktgrupper är inte tillgängliga. Kontrollera att
+          databasmigreringen är körd. Fristående produkter fungerar som vanligt.
+        </p>
+      )}
       {scopedFilters && (
         <p className="mb-2 text-xs text-[#986c84]">
           Översikten gäller vald sökning, kategori och maker.
@@ -489,27 +723,16 @@ export default function Inventory() {
           </div>
         </div>
       </section>
-      {notice && (
-        <p
-          role="status"
-          className="pointer-events-none fixed bottom-4 right-4 z-40 max-w-[calc(100vw-2rem)] rounded-xl border border-[#badbc7] bg-[#e2f1e7] p-3 text-sm text-[#426f58] shadow-lg"
-        >
-          {notice}
-        </p>
-      )}
-      {mutationError && (
-        <p
-          role="alert"
-          className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-800"
-        >
-          {mutationError}
-        </p>
-      )}
+      {feedback}
       <div className="mb-3 mt-6 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-bold text-[#86546e]">
           Produkter{" "}
           <span className="text-sm font-medium text-[#986c84]">
-            ({filtered.length})
+            ({ordered.length}
+            {ordered.length !== filtered.length
+              ? " kort · " + filtered.length + " produkter"
+              : ""}
+            )
           </span>
         </h2>
       </div>
@@ -545,11 +768,11 @@ export default function Inventory() {
                     <MakerMark maker={group.maker} />
                     <span className="text-xs text-[#986c84]">
                       {
-                        filtered.filter(
-                          (p) => (p.maker || "Okänd") === group.maker,
+                        ordered.filter(
+                          (entry) => (entry.maker || "Okänd") === group.maker,
                         ).length
                       }{" "}
-                      produkter
+                      kort
                     </span>
                   </div>
                 )}
@@ -560,21 +783,30 @@ export default function Inventory() {
                       : "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
                   }
                 >
-                  {group.products.map((product) => (
-                    <InventoryCard
-                      key={product.id}
-                      product={product}
-                      compact={view === "list"}
-                      onEdit={(p) => {
-                        setEditing(p);
-                        setNotice("");
-                        setMutationError("");
-                      }}
-                      onDelete={handleDelete}
-                      onAdjust={handleAdjust}
-                      busy={busy || Boolean(editing)}
-                    />
-                  ))}
+                  {group.entries.map((entry) =>
+                    entry.group ? (
+                      <InventoryGroupCard
+                        key={entry.key}
+                        entry={entry}
+                        compact={view === "list"}
+                      />
+                    ) : (
+                      <InventoryCard
+                        key={entry.key}
+                        product={entry.product}
+                        compact={view === "list"}
+                        onEdit={openEdit}
+                        onDelete={handleDelete}
+                        onAdjust={handleAdjust}
+                        onGroup={
+                          !groupsError && !entry.product.group_id
+                            ? (product) => setGroupDialog({ product })
+                            : undefined
+                        }
+                        busy={busy || Boolean(editing) || Boolean(groupDialog)}
+                      />
+                    ),
+                  )}
                 </div>
               </section>
             ))}
@@ -583,11 +815,11 @@ export default function Inventory() {
             <span>
               Visar {(currentPage - 1) * pageSize + 1}–
               {Math.min(currentPage * pageSize, ordered.length)} av{" "}
-              {ordered.length} produkter
+              {ordered.length} kort
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <select
-                aria-label="Produkter per sida"
+                aria-label="Kort per sida"
                 className="rounded-lg border border-[#edcada] p-2"
                 value={pageSize}
                 onChange={(e) => {
@@ -624,16 +856,7 @@ export default function Inventory() {
           </div>
         </>
       )}
-      {editing && (
-        <InventoryEditDialog
-          key={editing.id}
-          product={editing}
-          categories={categories}
-          makers={makers}
-          onClose={() => setEditing(null)}
-          onSave={handleSave}
-        />
-      )}
+      {dialogs}
     </SalesLayout>
   );
 }

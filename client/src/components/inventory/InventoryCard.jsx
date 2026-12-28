@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   Flower2,
   HeartHandshake,
+  Layers3,
   Package,
   Pencil,
   Pin,
@@ -133,6 +134,7 @@ export default function InventoryCard({
   onEdit,
   onDelete,
   onAdjust,
+  onGroup,
   busy,
   compact = false,
 }) {
@@ -169,6 +171,16 @@ export default function InventoryCard({
             {product.category}
           </span>
         </div>
+        {onGroup && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onGroup(product)}
+            className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#edcada] px-2 py-1.5 text-xs font-semibold text-[#a75e81] hover:bg-[#fef2f6] disabled:opacity-50"
+          >
+            <Layers3 size={14} /> Varianter
+          </button>
+        )}
       </div>
       <div
         className={`flex flex-wrap items-center justify-between gap-2 ${compact ? "w-full sm:w-auto sm:justify-end" : "mt-auto border-t border-[#f4e8ee] pt-3"}`}
