@@ -19,7 +19,12 @@ const links = [
   },
   { to: "/sales-archive", text: "Lagring", Icon: Archive, section: "archive" },
   { to: "/", text: "Kalender", Icon: CalendarDays, section: "calendar" },
-  { to: "/inventory", text: "Inventory", Icon: Package, section: "inventory" },
+  {
+    to: "/inventory",
+    text: "Inventering",
+    Icon: Package,
+    section: "inventory",
+  },
   {
     to: "/commissions",
     text: "Commissions",

@@ -41,7 +41,7 @@ export default function BurgerMenu() {
               </Link>
               <Link to="/sales-tracker">SalesTracker</Link>
 
-              <Link to="/inventory">Inventory</Link>
+              <Link to="/inventory">Inventering</Link>
             </div>
 
             <div className="flex gap-7 mr-4 mb-1 ">
@@ -104,7 +104,7 @@ export default function BurgerMenu() {
             </Link>
             <Link to="/sales-tracker">SalesTracker</Link>
 
-            <Link to="/inventory">Inventory</Link>
+            <Link to="/inventory">Inventering</Link>
           </div>
         </ul>
         <div className="absolute bottom-2 p-1 flex gap-35 text-[#F4538B]">

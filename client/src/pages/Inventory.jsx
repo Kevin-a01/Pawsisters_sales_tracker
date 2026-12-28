@@ -555,7 +555,7 @@ export default function Inventory() {
     <SalesLayout section="inventory">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Inventory ♡</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Inventering ♡</h1>
           <p className="mt-2 text-sm text-[#986c84]">
             Produkter, priser och lagersaldo.
           </p>

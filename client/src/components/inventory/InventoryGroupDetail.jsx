@@ -47,7 +47,7 @@ export default function InventoryGroupDetail({
   return (
     <>
       <Link to="/inventory" className={secondary + " mb-5"}>
-        <ArrowLeft size={17} /> Tillbaka till Inventory
+        <ArrowLeft size={17} /> Tillbaka till Inventering
       </Link>
       <section className={panel + " mb-5"}>
         <div className="flex flex-wrap items-center justify-between gap-3">
