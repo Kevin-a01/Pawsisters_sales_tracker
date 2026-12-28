@@ -9,6 +9,7 @@ import {
   stockStatus,
   sortInventory,
   inventoryStatusCounts,
+  inventoryEntries,
   changedInventoryFields,
 } from "../src/components/inventory/inventoryUtils.js";
 
@@ -113,4 +114,41 @@ test("redigering skickar endast ändrade fält inklusive tidigare saldo vid sald
     { quantity: 10, expectedQuantity: 3 },
   );
   assert.equal(parseInventoryNumbers("1", "2147483648"), null);
+});
+
+test("grupper samlar varianter till ett kort utan att dubbelräkna saldon", () => {
+  const members = [
+    { ...products[0], name: "Eevee", group_id: 7, groupName: "Eevee-serien" },
+    {
+      ...products[1],
+      name: "Vaporeon",
+      group_id: 7,
+      groupName: "Eevee-serien",
+    },
+    products[2],
+  ];
+  const groups = [{ id: 7, name: "Eevee-serien" }];
+  const entries = inventoryEntries(members, groups, members, "name");
+  assert.equal(entries.length, 2);
+  const entry = entries.find((e) => e.group);
+  assert.equal(entry.quantity, 3);
+  assert.equal(entry.members.length, 2);
+  assert.equal(inventoryTotals(members).quantity, 13);
+  assert.equal(filterInventory(members, { query: "eevee-serien" }).length, 2);
+  const matching = filterInventory(members, { query: "Vaporeon" });
+  const result = inventoryEntries(members, groups, matching, "maker")[0];
+  assert.equal(result.members.length, 2);
+  assert.equal(result.matching.length, 1);
+  assert.equal(result.quantity, 0);
+});
+
+test("en tom grupp kan visas och en saknad grupp döljer inte befintliga produkter", () => {
+  const group = { id: 999, name: "Tom grupp" };
+  assert.equal(inventoryEntries([], [group], [], "name", () => true).length, 1);
+  assert.equal(inventoryEntries([], [group], [], "name").length, 0);
+  const orphan = { ...products[0], group_id: 88 };
+  assert.equal(
+    inventoryEntries([orphan], [], [orphan], "name")[0].product.id,
+    orphan.id,
+  );
 });

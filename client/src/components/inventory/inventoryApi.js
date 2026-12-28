@@ -18,3 +18,17 @@ export const adjustInventoryStock = (id, delta) =>
   );
 export const deleteInventoryItem = (id) =>
   salesRequest("/inventory/" + encodeURIComponent(id), { method: "DELETE" });
+
+// Produktgrupper är separata från lagerraderna.
+export const getInventoryGroups = () => salesRequest("/inventory/groups");
+export const createInventoryGroup = (name, productId = null) =>
+  salesRequest("/inventory/groups", jsonRequest("POST", { name, productId }));
+export const renameInventoryGroup = (id, name) =>
+  salesRequest(
+    "/inventory/groups/" + encodeURIComponent(id),
+    jsonRequest("PUT", { name }),
+  );
+export const deleteInventoryGroup = (id) =>
+  salesRequest("/inventory/groups/" + encodeURIComponent(id), {
+    method: "DELETE",
+  });

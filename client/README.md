@@ -45,3 +45,17 @@ Ingen ny databaskolumn behövs. Snabbjustering räknar mot aktuellt saldo i Post
 - `src/pages/Inventory.jsx` och `src/components/inventory/` – lagerfilter, kort och redigering.
 
 Kör testerna från repots rot med `node --test client/scripts/*.test.mjs server/tests/*.cjs` i ett skal som expanderar jokertecken.
+
+## Inventory – produktgrupper och varianter
+
+- Skapa en tom grupp med **Ny grupp** eller skapa den från ett befintligt produktkort med **Varianter**.
+- Öppna gruppkortet för att lägga till nya varianter eller koppla redan registrerade produkter. Alla varianter behåller egna produktnamn, bilder, priser, maker och lagersaldon.
+- I redigeringsrutan kan du byta grupp eller välja **Ingen grupp (fristående)**. Tar du bort en produktgrupp finns dess produkter kvar. En produkt raderas endast via produktens vanliga Ta bort-knapp.
+- `src/components/inventory/InventoryGroupCard.jsx` – samlat kort och sammanräkning av matchande varianter.
+- `src/components/inventory/InventoryGroupDetail.jsx` – gruppens detaljvy och befintliga produkter.
+- `src/components/inventory/InventoryGroupDialog.jsx` – skapa och döp om grupp.
+- `src/pages/AddInvItem.jsx` – skapa en ny variant; `inventoryApi.js`, `server/routes/inventory.js` – grupp-API.
+
+**Före driftsättning:** kör SQL-filen `server/migrations/002_inventory_groups.sql` i PostgreSQL. Den skapar tabellen `inventory_groups` och den valfria kolumnen `inventory.group_id`. Befintliga produkter behåller sina data och börjar som fristående. Ingen migrering krävs i demoläget.
+
+Registrering av försäljning är oförändrad: lagret matchas fortfarande via det exakta produktnamnet, inte gruppnamnet. Använd särskiljbara namn (t.ex. Eevee Sticker och Vaporeon Sticker) för varje variant. Gruppnamnet används bara i Inventory.

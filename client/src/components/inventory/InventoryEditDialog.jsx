@@ -14,6 +14,8 @@ export default function InventoryEditDialog({
   product,
   categories = [],
   makers = [],
+  variantGroups = [],
+  groupsAvailable = false,
   onClose,
   onSave,
 }) {
@@ -22,6 +24,7 @@ export default function InventoryEditDialog({
   const [maker, setMaker] = useState(product.maker || "");
   const [price, setPrice] = useState(String(product.price));
   const [quantity, setQuantity] = useState(String(product.quantity));
+  const [groupId, setGroupId] = useState(String(product.group_id ?? ""));
   const [image, setImage] = useState(null);
   const [preview, setPreview] = useState("");
   const [saving, setSaving] = useState(false);
@@ -36,6 +39,10 @@ export default function InventoryEditDialog({
         maker,
       })
     : {};
+  if (groupsAvailable && groupId !== String(product.group_id ?? "")) {
+    fields.group_id = groupId ? Number(groupId) : null;
+    fields.expectedGroupId = product.group_id ?? null;
+  }
   const canSave =
     values &&
     name.trim() &&
@@ -95,7 +102,7 @@ export default function InventoryEditDialog({
       if (image) {
         payload = new FormData();
         Object.entries(fields).forEach(([key, value]) =>
-          payload.append(key, String(value)),
+          payload.append(key, value == null ? "" : String(value)),
         );
         payload.append("image", image);
       }
@@ -150,6 +157,33 @@ export default function InventoryEditDialog({
                 </p>
               )}
             </div>
+            {groupsAvailable && (
+              <div>
+                <label
+                  htmlFor="edit-inv-group"
+                  className="mb-1.5 block text-sm font-semibold"
+                >
+                  Produktgrupp
+                </label>
+                <select
+                  id="edit-inv-group"
+                  value={groupId}
+                  onChange={(e) => setGroupId(e.target.value)}
+                  disabled={saving}
+                  className={field}
+                >
+                  <option value="">Ingen grupp (fristående)</option>
+                  {variantGroups.map((group) => (
+                    <option key={group.id} value={group.id}>
+                      {group.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-xs text-[#986c84]">
+                  Välj ingen grupp för att göra varianten fristående.
+                </p>
+              </div>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label

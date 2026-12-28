@@ -59,7 +59,19 @@ let inventory = [
   ["Crochet Cat",150,8,"Virkat","T"],
   ["Mystery Bag",100,5,"Övrigt","T"],
   ["Strawberry Pin",55,19,"Pins","M"],
-].map(([name,price,quantity,category,maker],index)=>({id:60+index,name,price,quantity,category,maker,image:""}));
+  ["Eevee Sticker",35,16,"Stickers","T",1],
+  ["Vaporeon Sticker",35,4,"Stickers","T",1],
+  ["Jolteon Sticker",40,0,"Stickers","T",1],
+  ["Flareon Sticker",35,9,"Stickers","T",1],
+].map(([name,price,quantity,category,maker,group_id=null],index)=>({id:60+index,name,price,quantity,category,maker,image:"",group_id}));
+let inventoryGroups = [{id:1,name:"Eevee"}];
+const groupIdValue = value => {
+  if(value===null||value==="")return null;
+  if(!["string","number"].includes(typeof value)||!/^\d+$/.test(String(value)))return undefined;
+  const id=Number(value);
+  return Number.isInteger(id)&&id>0&&id<=2147483647?id:undefined;
+};
+const groupName = value => typeof value==="string"&&value.trim().length<=100?value.trim():"";
 async function readMultipart(req) {
   const buffers=[];
   let bytes=0;
@@ -155,6 +167,34 @@ const server = http.createServer(async (req,res)=>{
     if(req.method==="DELETE"&&/^\/api\/tasks\/\d+$/.test(path)){
       const id=Number(path.split("/").at(-1));tasks=tasks.filter(task=>task.task_id!==id);return reply(200,{task:[]});
     }
+    // Demogrupper använder samma API och återställs tillsammans med exempellagret.
+    if(req.method==="GET"&&path==="/api/inventory/groups")return reply(200,inventoryGroups);
+    if(req.method==="POST"&&path==="/api/inventory/groups"){
+      const body=await readBody(req),name=groupName(body.name),productId=groupIdValue(body.productId??null);
+      if(!name||productId===undefined)return reply(400,{error:"Ogiltig produktgrupp"});
+      if(inventoryGroups.some(g=>g.name.toLowerCase()===name.toLowerCase()))return reply(409,{error:"Namnet används"});
+      const product=productId===null?null:inventory.find(p=>p.id===productId&&p.group_id==null);
+      if(productId!==null&&!product)return reply(409,{error:"Produkten saknas eller tillhör en grupp"});
+      const group={id:nextId++,name};
+      inventoryGroups.push(group);
+      if(product)product.group_id=group.id;
+      return reply(201,{group,product});
+    }
+    if(req.method==="PUT"&&/^\/api\/inventory\/groups\/\d+$/.test(path)){
+      const id=Number(path.split("/").at(-1)),{name:raw}=await readBody(req),name=groupName(raw);
+      const group=inventoryGroups.find(g=>g.id===id);
+      if(!name)return reply(400,{error:"Ogiltigt namn"});
+      if(!group)return reply(404,{error:"Gruppen saknas"});
+      if(inventoryGroups.some(g=>g.id!==id&&g.name.toLowerCase()===name.toLowerCase()))return reply(409,{error:"Namnet används"});
+      group.name=name; return reply(200,{group});
+    }
+    if(req.method==="DELETE"&&/^\/api\/inventory\/groups\/\d+$/.test(path)){
+      const id=Number(path.split("/").at(-1));
+      if(!inventoryGroups.some(g=>g.id===id))return reply(404,{error:"Gruppen saknas"});
+      inventoryGroups=inventoryGroups.filter(g=>g.id!==id);
+      inventory=inventory.map(p=>p.group_id===id?{...p,group_id:null}:p);
+      return reply(200,{message:"Gruppen har tagits bort. Produkterna finns kvar."});
+    }
     if(req.method==="GET"&&path==="/api/inventory")return reply(200,inventory);
     if(req.method==="POST"&&path==="/api/inventory"){
       const form=await readMultipart(req);
@@ -163,7 +203,10 @@ const server = http.createServer(async (req,res)=>{
       const file=form.get("image");
       if(!name||!category||!maker||!form.get("price")||!form.get("quantity")||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<0||!file||typeof file.arrayBuffer!=="function"||!["image/jpeg","image/png"].includes(file.type))return reply(400,{error:"Missing or invalid inventory fields"});
       const image="data:"+file.type+";base64,"+Buffer.from(await file.arrayBuffer()).toString("base64");
-      const product={id:nextId++,name,price,quantity,category,maker,image};
+      const group_id=groupIdValue(form.get("group_id"));
+      if(group_id===undefined)return reply(400,{error:"Ogiltig produktgrupp"});
+      if(group_id!==null&&!inventoryGroups.some(group=>group.id===group_id))return reply(409,{error:"Gruppen saknas"});
+      const product={id:nextId++,name,price,quantity,category,maker,image,group_id};
       inventory.push(product);
       return reply(201,{message:"Produkt är sparad",product,image});
     }
@@ -205,10 +248,17 @@ const server = http.createServer(async (req,res)=>{
         if(!validQuantity(body.quantity)||(body.expectedQuantity!==undefined&&!validQuantity(body.expectedQuantity)))return reply(400,{error:"Ogiltigt antal"});
         fields.quantity=Number(body.quantity);
       }
+      if(body.group_id!==undefined){
+        const id=groupIdValue(body.group_id),expected=groupIdValue(body.expectedGroupId);
+        if(id===undefined||(body.expectedGroupId!==undefined&&expected===undefined))return reply(400,{error:"Ogiltig produktgrupp"});
+        if(id!==null&&!inventoryGroups.some(group=>group.id===id))return reply(409,{error:"Gruppen saknas"});
+        fields.group_id=id;
+      }
       if(image)fields.image=image;
       if(!Object.keys(fields).length)return reply(400,{error:"Inga ändringar"});
       const product=inventory.find(item=>item.id===id);
       if(!product||("quantity" in fields&&body.expectedQuantity!==undefined&&product.quantity!==Number(body.expectedQuantity)))return reply(409,{error:"Produkten eller saldot har ändrats"});
+      if("group_id" in fields&&body.expectedGroupId!==undefined&&(product.group_id??null)!==groupIdValue(body.expectedGroupId))return reply(409,{error:"Gruppen har ändrats"});
       Object.assign(product,fields);
       return reply(200,{product});
     }
