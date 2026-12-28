@@ -6,14 +6,31 @@ import {
   CalendarDays,
   Heart,
   Package,
+  ClipboardList,
   ShoppingBag,
 } from "lucide-react";
 
 const links = [
-  { to: "/sales-tracker", text: "Försäljning", Icon: ShoppingBag },
-  { to: "/sales-archive", text: "Lagring", Icon: Archive },
-  { to: "/", text: "Kalender", Icon: CalendarDays },
-  { to: "/inventory", text: "Inventory", Icon: Package },
+  {
+    to: "/sales-tracker",
+    text: "Försäljning",
+    Icon: ShoppingBag,
+    section: "sales",
+  },
+  { to: "/sales-archive", text: "Lagring", Icon: Archive, section: "archive" },
+  { to: "/", text: "Kalender", Icon: CalendarDays, section: "calendar" },
+  {
+    to: "/inventory",
+    text: "Inventering",
+    Icon: Package,
+    section: "inventory",
+  },
+  {
+    to: "/commissions",
+    text: "Commissions",
+    Icon: ClipboardList,
+    section: "commissions",
+  },
 ];
 
 export default function SalesLayout({ children, section = "sales" }) {
@@ -44,12 +61,8 @@ export default function SalesLayout({ children, section = "sales" }) {
             />
           </div>
           <nav aria-label="Huvudmeny" className="mt-4 flex flex-wrap gap-2">
-            {links.map(({ to, text, Icon }, i) => {
-              const selected =
-                (i === 0 && section === "sales") ||
-                (i === 1 && section === "archive") ||
-                (i === 2 && section === "calendar") ||
-                (i === 3 && section === "inventory");
+            {links.map(({ to, text, Icon, section: linkSection }) => {
+              const selected = linkSection === section;
               return (
                 <NavLink
                   key={to}

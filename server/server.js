@@ -7,6 +7,7 @@ const monthlyNotesRoutes = require('./routes/monthly_notes');
 const monthlyNotesEntriesRoutes = require('./routes/monthly_note_entries');
 const inventoryRoutes = require('./routes/inventory');
 const taskRoutes = require('./routes/tasks');
+const commissionRoutes = require('./routes/commissions');
 require("dotenv").config();
 const fs = require("fs");
 const path = require("path");
@@ -43,6 +44,7 @@ app.use('/api/monthly_notes', monthlyNotesRoutes);
 app.use('/api/monthly_notes_entries', monthlyNotesEntriesRoutes);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/tasks', taskRoutes);
+app.use('/api/commissions', commissionRoutes);
 
 
 app.listen(PORT, "0.0.0.0", () => {
