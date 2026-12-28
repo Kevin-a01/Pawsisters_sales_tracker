@@ -22,7 +22,7 @@ import { makerTotal, money } from "./salesUtils";
 import SalesInventoryPicker, {
   SalesInventoryThumbnail,
 } from "./SalesInventoryPicker";
-import { saleMaker } from "./salesInventoryUtils";
+import { saleMaker, saleInventoryLabel } from "./salesInventoryUtils";
 
 // Här ändras knapparnas namn och ikoner.
 const payments = [
@@ -153,6 +153,7 @@ export default function SalesForm({ onSaved }) {
       }
       // Fälten matchar POST /api/products. Flera betalsätt sparas som en sträng.
       const payload = {
+        // Rått variantnamn för ID-kontrollen; servern sparar grupp + variant.
         product: product.trim(),
         price: Math.round(amount * 100) / 100,
         payment: payments
@@ -302,7 +303,11 @@ export default function SalesForm({ onSaved }) {
             </label>
             <input
               id="sale-product"
-              value={product}
+              value={
+                selectedInventory
+                  ? saleInventoryLabel(selectedInventory)
+                  : product
+              }
               readOnly={Boolean(selectedInventory)}
               disabled={saving}
               onChange={(e) => setProduct(e.target.value)}

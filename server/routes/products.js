@@ -54,7 +54,8 @@ router.post('/', async (req, res) => {
          SET quantity = quantity - 1
          WHERE id = $1 AND quantity > 0
            AND TRIM(LOWER(name)) = TRIM(LOWER($2))
-         RETURNING name, quantity`,
+         RETURNING inventory.name, inventory.quantity,
+           (SELECT g.name FROM inventory_groups AS g WHERE g.id = inventory.group_id) AS group_name`,
         [Number(inventoryId), product]
       );
       if (!stock.rows.length) {
@@ -64,7 +65,10 @@ router.post('/', async (req, res) => {
           error: "Produkten har ändrats eller är slut i lager."
         });
       }
-      saleProduct = stock.rows[0].name;
+      // Spara grupp + variant som försäljningens namn (ögonblicksbild vid köpet).
+      // Gruppnamnet hämtas från databasen, inte från webbläsarens formulär.
+      const { name, group_name: groupName } = stock.rows[0];
+      saleProduct = groupName ? `${groupName} – ${name}` : name;
     }
 
     const result = await client.query(
