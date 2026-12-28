@@ -38,6 +38,16 @@ Ingen ny databaskolumn behövs. Snabbjustering räknar mot aktuellt saldo i Post
 
 ## Försäljning och lager
 
+### Välja från Inventory i försäljningsformuläret
+
+- **Välj från Inventory** öppnar en sökbar bildlista med pris, maker och lagersaldo. När en produkt väljs fylls namn, pris och maker i; betalsätt och registrering görs fortfarande som vanligt. Pris och maker kan justeras för en enskild försäljning. **Skriv själv** lämnar bildvalet.
+- `src/components/sales/SalesInventoryPicker.jsx` – bildväljare med sökning, makerfilter, sidindelning och slutsålda produkter.
+- `src/components/sales/SalesForm.jsx` – vald produkt, förifyllning och frivilligt `inventoryId` i POST-anropet.
+- `server/routes/products.js` – vald lagerrad minskas atomärt via ID i samma transaktion som försäljningen. En slutsåld, borttagen eller omdöpt produkt stoppas; manuella försäljningar behåller tidigare namnbaserade beteende.
+
+Ingen ny databaskolumn behövs. ID:t används för lagerjusteringen vid köpet, medan historiken fortfarande sparar produktnamn, pris, betalning och maker. Borttagning av en redan registrerad försäljning återställer inte saldot automatiskt, precis som tidigare.
+
+
 - `src/components/sales/SalesLayout.jsx` – meny, logotyp, knappar och gemensamma färger.
 - `src/SalesTracker.jsx` – placering av formulär, lista, summeringar och lagringsdialog.
 - `src/components/sales/` – SalesForm registrerar, SalesList filtrerar, SalesSummary och PaymentSummary visar summor. Beräkningarna finns i salesUtils.js.

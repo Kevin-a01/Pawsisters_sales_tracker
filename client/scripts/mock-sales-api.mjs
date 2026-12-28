@@ -97,7 +97,26 @@ const server = http.createServer(async (req,res)=>{
     if(req.method==="GET"&&path==="/api/cons/active")return reply(200,cons);
     if(req.method==="POST"&&path==="/api/cons"){const {title}=await readBody(req);const id=nextId++;cons.push({id,title});return reply(201,{conId:id});}
     if(req.method==="GET"&&path==="/api/products"){const id=url.searchParams.get("conId");return reply(200,id?active.filter(s=>String(s.conid)===id):active);}
-    if(req.method==="POST"&&path==="/api/products"){const {product,price,payment,maker,conId}=await readBody(req);const id=nextId++;active.push({id,product,price,payment,maker,conid:conId,created_at:new Date().toISOString()});const name=typeof product==="string"?product:product?.name; if(name)inventory=inventory.map(item=>item.name.trim().toLowerCase()===name.trim().toLowerCase()&&item.quantity>0?{...item,quantity:item.quantity-1}:item);return reply(201,{productId:id});}
+    if(req.method==="POST"&&path==="/api/products"){
+      const {product,price,payment,maker,conId,inventoryId}=await readBody(req);
+      const fromInventory=inventoryId!==undefined&&inventoryId!==null;
+      if(!product||!price||!payment||!maker)return reply(400,{error:"Missing required fields"});
+      if(fromInventory&&(!["number","string"].includes(typeof inventoryId)||!/^\d+$/.test(String(inventoryId))||!Number.isSafeInteger(Number(inventoryId))||Number(inventoryId)<=0||Number(inventoryId)>2147483647||typeof product!=="string"||!product.trim()))return reply(400,{error:"Ogiltig lagerprodukt"});
+      if(conId&&!cons.some(c=>String(c.id)===String(conId)))return reply(409,{error:"Convention is no longer active"});
+      let saleProduct=product;
+      if(fromInventory){
+        const selected=inventory.find(item=>item.id===Number(inventoryId)&&item.quantity>0&&item.name.trim().toLowerCase()===product.trim().toLowerCase());
+        if(!selected)return reply(409,{code:"INVENTORY_UNAVAILABLE",error:"Produkten har ändrats eller är slut i lager"});
+        selected.quantity--;
+        saleProduct=selected.name;
+      }else{
+        const name=typeof product==="string"?product:product?.name;
+        if(name)inventory=inventory.map(item=>item.name.trim().toLowerCase()===name.trim().toLowerCase()&&item.quantity>0?{...item,quantity:item.quantity-1}:item);
+      }
+      const id=nextId++;
+      active.push({id,product:saleProduct,price,payment,maker,conid:conId,created_at:new Date().toISOString()});
+      return reply(201,{productId:id});
+    }
     if(req.method==="DELETE"&&/^\/api\/products\/\d+$/.test(path)){const id=Number(path.split("/").at(-1));active=active.filter(s=>s.id!==id);return reply(200,{message:"Deleted"});}
     if(req.method==="GET"&&path==="/api/stored_products")return reply(200,stored);
     if(req.method==="GET"&&path==="/api/stored_products/recent")return reply(200,group().slice(0,3));

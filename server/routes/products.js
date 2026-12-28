@@ -5,10 +5,23 @@ const router = express.Router();
 const pool = require('../db');
 
 router.post('/', async (req, res) => {
-  const { product, price, payment, conId, maker } = req.body || {};
+  const { product, price, payment, conId, maker, inventoryId } = req.body || {};
 
   if (!product || !price || !payment || !maker) {
     return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  // Endast bildvalet skickar inventoryId. En gammal eller felaktig ID-koppling
+  // får aldrig falla tillbaka till namnbaserad lagerjustering.
+  const fromInventory = inventoryId !== undefined && inventoryId !== null;
+  if (fromInventory && (
+    !["number", "string"].includes(typeof inventoryId) ||
+    !/^\d+$/.test(String(inventoryId)) ||
+    !Number.isSafeInteger(Number(inventoryId)) ||
+    Number(inventoryId) <= 0 || Number(inventoryId) > 2147483647 ||
+    typeof product !== "string" || !product.trim()
+  )) {
+    return res.status(400).json({ error: "Ogiltig lagerprodukt." });
   }
 
   let client;
@@ -32,19 +45,44 @@ router.post('/', async (req, res) => {
       }
     }
 
+    let saleProduct = product;
+    if (fromInventory) {
+      // Ett atomärt UPDATE låser rätt lagerrad och drar av ett exemplar.
+      // Om två personer säljer det sista exemplaret kan endast en lyckas.
+      const stock = await client.query(
+        `UPDATE inventory
+         SET quantity = quantity - 1
+         WHERE id = $1 AND quantity > 0
+           AND TRIM(LOWER(name)) = TRIM(LOWER($2))
+         RETURNING name, quantity`,
+        [Number(inventoryId), product]
+      );
+      if (!stock.rows.length) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          code: "INVENTORY_UNAVAILABLE",
+          error: "Produkten har ändrats eller är slut i lager."
+        });
+      }
+      saleProduct = stock.rows[0].name;
+    }
+
     const result = await client.query(
       'INSERT INTO products (product, price, payment, conId, maker) VALUES ($1, $2, $3, $4, $5) RETURNING id',
-      [product, price, payment, conId || null, maker]
+      [saleProduct, price, payment, conId || null, maker]
     );
 
-    const productName = typeof product === 'string' ? product : product.name;
-    await client.query(
-      `UPDATE inventory
-       SET quantity = quantity - 1
-       WHERE TRIM(LOWER(name)) = TRIM(LOWER($1)) AND quantity > 0
-       RETURNING *`,
-      [productName]
-    );
+    if (!fromInventory) {
+      // Behåll det tidigare manuella flödet, även för produkter som inte finns i lagret.
+      const productName = typeof product === 'string' ? product : product.name;
+      await client.query(
+        `UPDATE inventory
+         SET quantity = quantity - 1
+         WHERE TRIM(LOWER(name)) = TRIM(LOWER($1)) AND quantity > 0
+         RETURNING *`,
+        [productName]
+      );
+    }
 
     await client.query('COMMIT');
     return res.status(201).json({ productId: result.rows[0].id });
