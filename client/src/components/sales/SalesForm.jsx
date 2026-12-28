@@ -272,6 +272,11 @@ export default function SalesForm({ onSaved }) {
               <p className="text-xs font-medium text-[#986c84]">
                 Vald från Inventory
               </p>
+              {selectedInventory.groupName && (
+                <p className="mt-1 break-words text-xs font-medium text-[#986c84]">
+                  {selectedInventory.groupName}
+                </p>
+              )}
               <p className="break-words font-bold">{selectedInventory.name}</p>
               <p className="mt-0.5 text-xs text-[#986c84]">
                 {selectedInventory.quantity} st i lager vid val
