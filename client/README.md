@@ -69,3 +69,22 @@ Kör testerna från repots rot med `node --test client/scripts/*.test.mjs server
 **Före driftsättning:** kör SQL-filen `server/migrations/002_inventory_groups.sql` i PostgreSQL. Den skapar tabellen `inventory_groups` och den valfria kolumnen `inventory.group_id`. Befintliga produkter behåller sina data och börjar som fristående. Ingen migrering krävs i demoläget.
 
 Registrering av försäljning är oförändrad: lagret matchas fortfarande via det exakta produktnamnet, inte gruppnamnet. Använd särskiljbara namn (t.ex. Eevee Sticker och Vaporeon Sticker) för varje variant. Gruppnamnet används bara i Inventory.
+
+## Commissions – specialbeställningar
+
+- **Ny commission:** namn, valfri beskrivning, pris i kronor och ansvarig T, M eller T-M.
+- **Pågående:** sök, filtrera, sortera, redigera och markera färdiga beställningar med **Klar & lagra**.
+- **Lagrade:** historik med detaljvy och möjlighet att återställa till Pågående. Endast pågående beställningar kan raderas, efter bekräftelse.
+- Summeringarna visar beställningsvärde, inte betalningar. T-M delas lika (eventuellt udda öre till T), precis som i försäljningen. Inga försäljningar registreras automatiskt och inget lagersaldo ändras.
+
+**Före driftsättning:** kör SQL-filen `server/migrations/003_commissions.sql` från repots rot i rätt PostgreSQL-databas. Den skapar en separat tabell `commissions`; inga befintliga tabeller ändras. `archived_at` är NULL för pågående commissions, annars finns datumet när de lagrades. Versionen hindrar två användare från att skriva över varandras ändringar. Migreringen körs inte automatiskt.
+
+Demoläget kräver ingen databas. Kör `node scripts/mock-sales-api.mjs` och `npm run dev -- --mode sales-demo` i två terminaler i client.
+
+### Hitta i koden
+
+- `src/pages/Commissions.jsx` – lista, vyer, summeringar, filter och API-anrop.
+- `src/components/commissions/CommissionCard.jsx` – beställningskort.
+- `src/components/commissions/CommissionDialogs.jsx` – formulär, detaljvy och bekräftelser.
+- `src/components/commissions/commissionApi.js` och `commissionUtils.js` – API-adresser, beräkningar och filtrering.
+- `server/routes/commissions.js` – validering och PostgreSQL-frågor.

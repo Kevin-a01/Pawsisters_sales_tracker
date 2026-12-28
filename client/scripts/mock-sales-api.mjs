@@ -65,6 +65,29 @@ let inventory = [
   ["Flareon Sticker",35,9,"Stickers","T",1],
 ].map(([name,price,quantity,category,maker,group_id=null],index)=>({id:60+index,name,price,quantity,category,maker,image:"",group_id}));
 let inventoryGroups = [{id:1,name:"Eevee"}];
+// Specialbeställningar: egen testdata, oberoende av konvent och lager.
+const daysAgo = days => new Date(Date.now() - days * 86400000).toISOString();
+let commissions = [
+  ["Virkad katt", "Pastellrosa med en liten rosett.", 450, "T", 2, null],
+  ["Personlig illustration", "En illustration med två husdjur.", 650, "M", 4, null],
+  ["Matchande nyckelringar", "Två matchande nyckelringar i valfria färger.", 220, "T-M", 7, null],
+  ["Specialbeställd färgvariant", "Grön och lila.", 180, "T", 20, 3],
+  ["Personligt art print", "A5-format.", 350, "M", 30, 8],
+].map(([title,description,price,maker,created,archived],i)=>({
+  id:80+i,title,description,price,maker,created_at:daysAgo(created),
+  archived_at:archived===null?null:daysAgo(archived),version:1,
+}));
+const commissionInteger = value => {
+  const number=Number(value);
+  return ["string","number"].includes(typeof value)&&/^\d+$/.test(String(value))&&Number.isInteger(number)&&number>0&&number<=2147483647?number:null;
+};
+function commissionData(body) {
+  const title=typeof body.title==="string"?body.title.trim():"";
+  const description=typeof body.description==="string"?body.description.trim():body.description===undefined?"":null;
+  const price=["number","string"].includes(typeof body.price)?String(body.price).trim().replace(",","."):"";
+  if(!title||title.length>160||description===null||description.length>4000||!/^\d+(?:\.\d{1,2})?$/.test(price)||!Number.isFinite(Number(price))||Number(price)>99999999.99||!["T","M","T-M"].includes(body.maker))return null;
+  return {title,description,price:Number(price),maker:body.maker};
+}
 const groupIdValue = value => {
   if(value===null||value==="")return null;
   if(!["string","number"].includes(typeof value)||!/^\d+$/.test(String(value)))return undefined;
@@ -94,6 +117,36 @@ const server = http.createServer(async (req,res)=>{
   const url = new URL(req.url,"http://localhost");
   const path=url.pathname;
   try {
+    if(req.method==="GET"&&path==="/api/commissions")
+      return reply(200,[...commissions].sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id-a.id));
+    if(req.method==="POST"&&path==="/api/commissions"){
+      const data=commissionData((await readBody(req))||{});
+      if(!data)return reply(400,{error:"Kontrollera beställningens namn, pris och ansvarig."});
+      const commission={id:nextId++,...data,created_at:new Date().toISOString(),archived_at:null,version:1};
+      commissions.push(commission);
+      return reply(201,{commission});
+    }
+    const commissionRoute=path.match(/^\/api\/commissions\/([^/]+)(?:\/(archive|restore))?$/);
+    if(commissionRoute){
+      const [,id,action]=commissionRoute;
+      if(!(action?req.method==="POST":["PUT","DELETE"].includes(req.method)))return reply(404,{error:"Okänd åtgärd"});
+      const body=(await readBody(req))||{};
+      const key=commissionInteger(id),version=commissionInteger(body.version);
+      if(!key||!version)return reply(400,{error:"Ogiltig commission eller version."});
+      const item=commissions.find(row=>row.id===key&&row.version===version&&Boolean(row.archived_at)===(action==="restore"));
+      if(!item)return reply(409,{code:"COMMISSION_CHANGED",error:"Beställningen har ändrats eller saknas. Uppdatera listan."});
+      if(req.method==="DELETE"){
+        commissions=commissions.filter(row=>row.id!==key);
+        return reply(200,{id:key});
+      }
+      if(req.method==="PUT"){
+        const data=commissionData(body);
+        if(!data)return reply(400,{error:"Kontrollera beställningens namn, pris och ansvarig."});
+        Object.assign(item,data);
+      }else item.archived_at=action==="archive"?new Date().toISOString():null;
+      item.version++;
+      return reply(200,{commission:item});
+    }
     if(req.method==="GET"&&path==="/api/cons/active")return reply(200,cons);
     if(req.method==="POST"&&path==="/api/cons"){const {title}=await readBody(req);const id=nextId++;cons.push({id,title});return reply(201,{conId:id});}
     if(req.method==="GET"&&path==="/api/products"){const id=url.searchParams.get("conId");return reply(200,id?active.filter(s=>String(s.conid)===id):active);}

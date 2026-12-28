@@ -12,6 +12,7 @@ import AddTask from "./pages/AddTask";
 import AddInvItem from "./pages/AddInvItem";
 import ConYear from "./pages/ConYear";
 import SalesArchive from "./pages/SalesArchive";
+import Commissions from "./pages/Commissions";
 
 function App() {
   return (
@@ -24,6 +25,7 @@ function App() {
           <Route path="/add-product" element={<AddProduct />} />
           <Route path="/sales-details/:conId" element={<SalesDetail />} />
           <Route path="/inventory" element={<Inventory />} />
+          <Route path="/commissions" element={<Commissions />} />
           <Route path="/calendar/:date" element={<CalendarDetailPage />} />
           <Route path="/add-monthly-note" element={<AddMonthlyNotes />} />
           <Route path="/calendar/:date/edit/:eventId" element={<AddEvent />} />
@@ -38,4 +40,3 @@ function App() {
 }
 
 export default App;
-
