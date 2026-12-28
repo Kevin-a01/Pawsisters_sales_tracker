@@ -161,7 +161,9 @@ const server = http.createServer(async (req,res)=>{
         const selected=inventory.find(item=>item.id===Number(inventoryId)&&item.quantity>0&&item.name.trim().toLowerCase()===product.trim().toLowerCase());
         if(!selected)return reply(409,{code:"INVENTORY_UNAVAILABLE",error:"Produkten har ändrats eller är slut i lager"});
         selected.quantity--;
-        saleProduct=selected.name;
+        // Samma namn som riktiga API:et, men lagersaldot ändras fortfarande via ID.
+        const group=inventoryGroups.find(g=>String(g.id)===String(selected.group_id));
+        saleProduct=group?`${group.name} – ${selected.name}`:selected.name;
       }else{
         const name=typeof product==="string"?product:product?.name;
         if(name)inventory=inventory.map(item=>item.name.trim().toLowerCase()===name.trim().toLowerCase()&&item.quantity>0?{...item,quantity:item.quantity-1}:item);

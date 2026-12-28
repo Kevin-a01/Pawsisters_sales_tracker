@@ -108,7 +108,8 @@ function fakeDatabase({ sales = [makeSale(1), makeSale(2)], conventions = [7], f
         const item = state.inventory.find(p => p.id === id && p.quantity > 0 && p.name.trim().toLowerCase() === name.trim().toLowerCase());
         if (!item) return { rows: [] };
         item.quantity--;
-        return { rows: [{ name: item.name, quantity: item.quantity }] };
+        const group = state.inventoryGroups?.find(g => g.id === item.group_id);
+        return { rows: [{ name: item.name, quantity: item.quantity, group_name: group?.name ?? null }] };
       }
       if (q.startsWith('UPDATE inventory')) { state.stock--; return {}; }
       throw new Error('Unexpected query: ' + q);
@@ -307,4 +308,32 @@ test('två bildval av sista exemplaret kan inte skapa två försäljningar', asy
   assert.equal((await sell(db, { ...saleBody, inventoryId: 12 })).code, 409);
   assert.equal(db.state.sales.length, 3);
   assert.equal(db.state.inventory[1].quantity, 0);
+});
+
+
+// Varianter med samma namn i olika grupper ska få egna namn i försäljning och historik.
+test('bildval sparar gruppnamn och variant från databasen och behåller namnet vid arkivering', async () => {
+  const db = fakeDatabase({ sales: [] });
+  db.state.inventoryGroups = [{ id: 1, name: 'Potion' }, { id: 2, name: 'Val' }];
+  db.state.inventory[0] = { id: 11, name: 'Blå', quantity: 2, group_id: 1 };
+  db.state.inventory[1] = { id: 12, name: 'Blå', quantity: 1, group_id: 2 };
+
+  const a = await sell(db, { ...saleBody, product: 'Blå', inventoryId: 11, groupName: 'Fel grupp från klienten' });
+  const b = await sell(db, { ...saleBody, product: 'Blå', inventoryId: 12 });
+  assert.equal(a.code, 201);
+  assert.equal(b.code, 201);
+  assert.deepEqual(db.state.inventory.map(p => p.quantity), [1, 0, 0]);
+  assert.deepEqual(db.state.sales.map(s => s.product), ['Potion – Blå', 'Val – Blå']);
+  assert.match(db.queries.find(q => q.q.startsWith('UPDATE inventory')).q, /SELECT g.name FROM inventory_groups AS g WHERE g.id = inventory.group_id/);
+
+  // Ett senare namnbyte i Inventory får inte ändra vad som faktiskt såldes.
+  db.state.inventoryGroups[0].name = 'Nytt gruppnamn';
+  assert.equal((await archive(db, db.state.sales.map(s => s.id))).code, 201);
+  assert.deepEqual(db.state.history.map(s => s.product).sort(), ['Potion – Blå', 'Val – Blå']);
+});
+
+test('en lagervariant utan gruppnamn sparas fortfarande med sitt vanliga namn', async () => {
+  const db = fakeDatabase({ sales: [] });
+  assert.equal((await sell(db, { ...saleBody, inventoryId: 11 })).code, 201);
+  assert.equal(db.state.sales[0].product, 'Sticker');
 });

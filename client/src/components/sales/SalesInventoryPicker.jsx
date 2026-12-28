@@ -2,10 +2,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
 import { ChevronLeft, ChevronRight, Package, Search, X } from "lucide-react";
-import { getInventory } from "../inventory/inventoryApi";
+import { getInventory, getInventoryGroups } from "../inventory/inventoryApi";
 import { field, secondary } from "./SalesLayout";
 import { money } from "./salesUtils";
-import { filterSaleInventory, saleMaker } from "./salesInventoryUtils";
+import {
+  filterSaleInventory,
+  saleMaker,
+  saleInventoryLabel,
+  withSaleInventoryGroups,
+} from "./salesInventoryUtils";
 
 const pageSize = 12;
 
@@ -54,9 +59,10 @@ export default function SalesInventoryPicker({ onChoose, onClose }) {
     let cancelled = false;
     setLoading(true);
     setError(false);
-    getInventory()
-      .then((data) => {
-        if (!cancelled) setProducts(data);
+    // Grupper hämtas från befintligt API. Samma ID används som tidigare vid köp.
+    Promise.all([getInventory(), getInventoryGroups()])
+      .then(([items, groups]) => {
+        if (!cancelled) setProducts(withSaleInventoryGroups(items, groups));
       })
       .catch(() => {
         if (!cancelled) setError(true);
@@ -123,7 +129,7 @@ export default function SalesInventoryPicker({ onChoose, onClose }) {
               <input
                 className={field + " pl-10"}
                 aria-label="Sök i Inventory"
-                placeholder="Sök efter produkt..."
+                placeholder="Sök produkt eller grupp..."
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
@@ -186,8 +192,8 @@ export default function SalesInventoryPicker({ onChoose, onClose }) {
                 className="rounded-xl bg-red-50 p-4 text-sm text-red-800"
               >
                 <p>
-                  Kunde inte hämta Inventory. Du kan fortfarande skriva en
-                  produkt manuellt.
+                  Kunde inte hämta Inventory och produktgrupper. Du kan
+                  fortfarande skriva en produkt manuellt.
                 </p>
                 <button
                   type="button"
@@ -212,7 +218,7 @@ export default function SalesInventoryPicker({ onChoose, onClose }) {
                       type="button"
                       key={item.id}
                       disabled={unavailable}
-                      aria-label={`Välj ${item.name}, ${money(Number(item.price))}, ${owner || "okänd maker"}, ${unavailable ? "slut i lager" : item.quantity + " i lager"}`}
+                      aria-label={`Välj ${saleInventoryLabel(item)}, ${money(Number(item.price))}, ${owner || "okänd maker"}, ${unavailable ? "slut i lager" : item.quantity + " i lager"}`}
                       onClick={() => onChoose(item)}
                       className="flex min-w-0 flex-col gap-2 rounded-2xl border border-[#edcada] bg-white p-2 text-left transition hover:border-[#c54477] hover:bg-[#fef9fb] focus-visible:outline-2 focus-visible:outline-[#c54477] disabled:cursor-not-allowed disabled:opacity-55"
                     >
@@ -221,9 +227,16 @@ export default function SalesInventoryPicker({ onChoose, onClose }) {
                         image={item.image}
                         className="aspect-[4/3] w-full"
                       />
-                      <span className="break-words text-sm font-bold leading-snug">
-                        {item.name}
-                      </span>
+                      <div className="min-w-0 w-full">
+                        {item.groupName && (
+                          <span className="block break-words text-xs font-medium leading-snug text-[#986c84]">
+                            {item.groupName}
+                          </span>
+                        )}
+                        <span className="block break-words text-sm font-bold leading-snug">
+                          {item.name}
+                        </span>
+                      </div>
                       <div className="mt-auto flex flex-wrap items-center justify-between gap-1">
                         <span className="font-bold tabular-nums text-[#86546e]">
                           {money(Number(item.price))}
