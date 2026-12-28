@@ -1,15 +1,17 @@
 // Registrera en försäljning. Här finns valen för konvent, betalsätt och skapare.
-import { createElement, useEffect, useState } from "react";
+import { createElement, useEffect, useRef, useState } from "react";
 import {
   Banknote,
   CreditCard,
   Flower2,
   Heart,
   HeartHandshake,
+  Package,
+  X,
   Smartphone,
   Sparkles,
 } from "lucide-react";
-import { field, panel, primary } from "./SalesLayout";
+import { field, panel, primary, secondary } from "./SalesLayout";
 import {
   getConvention,
   jsonRequest,
@@ -17,6 +19,10 @@ import {
   salesRequest,
 } from "./salesApi";
 import { makerTotal, money } from "./salesUtils";
+import SalesInventoryPicker, {
+  SalesInventoryThumbnail,
+} from "./SalesInventoryPicker";
+import { saleMaker } from "./salesInventoryUtils";
 
 // Här ändras knapparnas namn och ikoner.
 const payments = [
@@ -50,6 +56,10 @@ export default function SalesForm({ onSaved }) {
   const [conId, setConId] = useState(() => getConvention().id || "");
   const [newTitle, setNewTitle] = useState("");
   const [product, setProduct] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [selectedInventory, setSelectedInventory] = useState(null);
+  const [inventoryConflict, setInventoryConflict] = useState(false);
+  const submitLock = useRef(false);
   const [price, setPrice] = useState("");
   const [selectedPayments, setSelectedPayments] = useState([]);
   const [maker, setMaker] = useState("");
@@ -86,9 +96,30 @@ export default function SalesForm({ onSaved }) {
     };
   }, []);
 
+  // Val via bild fyller i formuläret, men registrerar aldrig ett köp före bekräftelse.
+  function chooseInventory(item) {
+    setSelectedInventory(item);
+    setProduct(item.name);
+    setPrice(String(item.price ?? ""));
+    setMaker(saleMaker(item.maker));
+    setInventoryConflict(false);
+    setError("");
+    setPickerOpen(false);
+  }
+
+  function switchToManual() {
+    setSelectedInventory(null);
+    setInventoryConflict(false);
+    setProduct("");
+    setPrice("");
+    setMaker("");
+    setError("");
+  }
+
   // Alla obligatoriska val måste vara klara innan knappen aktiveras.
   const canSave =
     !saving &&
+    !inventoryConflict &&
     !loading &&
     conId &&
     product.trim() &&
@@ -100,7 +131,8 @@ export default function SalesForm({ onSaved }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!canSave) return;
+    if (!canSave || submitLock.current) return;
+    submitLock.current = true;
     setSaving(true);
     setError("");
     setNotice("");
@@ -129,6 +161,8 @@ export default function SalesForm({ onSaved }) {
           .join(", "),
         conId: id,
         maker,
+        // Valfri ID-koppling i anropet. Manuella försäljningar använder tidigare beteende.
+        ...(selectedInventory ? { inventoryId: selectedInventory.id } : {}),
       };
       const result = await salesRequest(
         "/products",
@@ -136,6 +170,8 @@ export default function SalesForm({ onSaved }) {
       );
       if (result.productId == null) throw new Error("Missing productId");
       rememberConvention(id, title);
+      setSelectedInventory(null);
+      setInventoryConflict(false);
       setProduct("");
       setPrice("");
       setSelectedPayments([]);
@@ -145,10 +181,18 @@ export default function SalesForm({ onSaved }) {
       onSaved?.({ conId: id, conTitle: title });
     } catch (err) {
       console.error(err);
-      setError(
-        "Kunde inte registrera försäljningen. Kontrollera anslutningen och listan innan du försöker igen.",
-      );
+      if (err.code === "INVENTORY_UNAVAILABLE" && selectedInventory) {
+        setInventoryConflict(true);
+        setError(
+          "Produkten har ändrats eller är slut i lager. Välj en produkt från Inventory igen.",
+        );
+      } else {
+        setError(
+          "Kunde inte registrera försäljningen. Kontrollera anslutningen och listan innan du försöker igen.",
+        );
+      }
     } finally {
+      submitLock.current = false;
       setSaving(false);
     }
   };
@@ -204,6 +248,45 @@ export default function SalesForm({ onSaved }) {
             />
           </div>
         )}
+        {/* Manuell registrering finns kvar. Bildväljaren öppnas bara vid behov. */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm font-semibold">Produkt</span>
+          <button
+            type="button"
+            className={secondary + " text-sm"}
+            disabled={saving}
+            onClick={() => setPickerOpen(true)}
+          >
+            <Package size={17} />{" "}
+            {selectedInventory ? "Byt produkt" : "Välj från Inventory"}
+          </button>
+        </div>
+        {selectedInventory && (
+          <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-[#edcada] bg-[#fef2f6] p-2.5">
+            <SalesInventoryThumbnail
+              key={selectedInventory.image || "placeholder"}
+              image={selectedInventory.image}
+              className="h-14 w-14 bg-white"
+            />
+            <div className="min-w-0 flex-1 basis-24">
+              <p className="text-xs font-medium text-[#986c84]">
+                Vald från Inventory
+              </p>
+              <p className="break-words font-bold">{selectedInventory.name}</p>
+              <p className="mt-0.5 text-xs text-[#986c84]">
+                {selectedInventory.quantity} st i lager vid val
+              </p>
+            </div>
+            <button
+              type="button"
+              className={secondary + " !px-2 !py-1.5 text-xs"}
+              disabled={saving}
+              onClick={switchToManual}
+            >
+              <X size={14} /> Skriv själv
+            </button>
+          </div>
+        )}
         <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3">
           <div>
             <label
@@ -215,6 +298,8 @@ export default function SalesForm({ onSaved }) {
             <input
               id="sale-product"
               value={product}
+              readOnly={Boolean(selectedInventory)}
+              disabled={saving}
               onChange={(e) => setProduct(e.target.value)}
               className={field}
               placeholder="Cute cat sticker"
@@ -231,6 +316,7 @@ export default function SalesForm({ onSaved }) {
             <input
               id="sale-price"
               value={price}
+              disabled={saving}
               onChange={(e) => setPrice(e.target.value)}
               className={field}
               inputMode="decimal"
@@ -247,6 +333,7 @@ export default function SalesForm({ onSaved }) {
                 type="button"
                 key={name}
                 aria-pressed={selectedPayments.includes(name)}
+                disabled={saving}
                 onClick={() =>
                   setSelectedPayments((old) =>
                     old.includes(name)
@@ -270,6 +357,7 @@ export default function SalesForm({ onSaved }) {
                 type="button"
                 key={name}
                 aria-pressed={maker === name}
+                disabled={saving}
                 onClick={() => setMaker(name)}
                 className={`flex flex-col items-center gap-1 rounded-xl border-2 p-3 font-semibold ${color} ${maker === name ? active : "border-[#f6e5ed] bg-white hover:bg-[#FEF2F6]"}`}
               >
@@ -308,6 +396,12 @@ export default function SalesForm({ onSaved }) {
           {saving ? "Registrerar…" : "Registrera försäljning"}
         </button>
       </form>
+      {pickerOpen && (
+        <SalesInventoryPicker
+          onChoose={chooseInventory}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
     </section>
   );
 }

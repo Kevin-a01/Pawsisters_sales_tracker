@@ -38,6 +38,12 @@ function fakeDatabase({ sales = [makeSale(1), makeSale(2)], conventions = [7], f
     stock: 5,
     nextId: Math.max(0, ...sales.map((s) => s.id)) + 1,
   };
+  // Två lagerrader med samma namn testar att bildvalet endast ändrar valt ID.
+  state.inventory = [
+    { id: 11, name: 'Sticker', quantity: 2 },
+    { id: 12, name: 'Sticker', quantity: 1 },
+    { id: 13, name: 'Sold out', quantity: 0 },
+  ];
   let before;
   let released = 0;
   let discarded = false;
@@ -90,11 +96,19 @@ function fakeDatabase({ sales = [makeSale(1), makeSale(2)], conventions = [7], f
         }
         return { rowCount: previous - state.conventions.length };
       }
+      if (failOn === 'saleInsert' && q.startsWith('INSERT INTO products')) throw new Error('Sale insert failed');
       if (q.startsWith('INSERT INTO products')) {
         const [product, price, payment, conid, maker] = params;
         const id = state.nextId++;
         state.sales.push({ id, product, price, payment, conid, maker });
         return { rows: [{ id }] };
+      }
+      if (q.startsWith('UPDATE inventory') && q.includes('WHERE id = $1')) {
+        const [id, name] = params;
+        const item = state.inventory.find(p => p.id === id && p.quantity > 0 && p.name.trim().toLowerCase() === name.trim().toLowerCase());
+        if (!item) return { rows: [] };
+        item.quantity--;
+        return { rows: [{ name: item.name, quantity: item.quantity }] };
       }
       if (q.startsWith('UPDATE inventory')) { state.stock--; return {}; }
       throw new Error('Unexpected query: ' + q);
@@ -246,4 +260,51 @@ test('still supports sales without a convention', async () => {
   assert.equal((await sell(db, { ...saleBody, conId: null })).code, 201);
   assert.equal(db.state.sales.at(-1).conid, null);
   assert.equal(db.state.stock, 4);
+});
+
+test('bildval minskar endast rätt inventory-ID även om två produkter har samma namn', async () => {
+  const db = fakeDatabase();
+  assert.equal((await sell(db, { ...saleBody, inventoryId: 12 })).code, 201);
+  assert.deepEqual(db.state.inventory.map(p => p.quantity), [2,0,0]);
+  assert.equal(db.state.sales.at(-1).product, 'Sticker');
+  assert.equal(db.state.sales.at(-1).maker, saleBody.maker);
+  assert.equal(db.queries.filter(q => q.q.startsWith('UPDATE inventory')).length, 1);
+  assert.match(db.queries.find(q => q.q.startsWith('UPDATE inventory')).q, /WHERE id = \$1 AND quantity > 0/);
+  assert.equal(db.queries.at(-1).q, 'COMMIT');
+});
+
+test('bildval stoppar försäljning när en variant är slutsåld, saknas eller har bytt namn', async () => {
+  for (const id of [13, 999, 11]) {
+    const db = fakeDatabase();
+    const response = await sell(db, { ...saleBody, inventoryId: id, product: id === 11 ? 'Gammalt namn' : 'Sold out' });
+    assert.equal(response.code, 409);
+    assert.equal(response.body.code, 'INVENTORY_UNAVAILABLE');
+    assert.equal(db.state.sales.length, 2);
+    assert.deepEqual(db.state.inventory.map(p => p.quantity), [2,1,0]);
+    assert.equal(db.queries.at(-1).q, 'ROLLBACK');
+  }
+});
+
+test('om försäljningens INSERT misslyckas återställs lagersaldot från bildvalet', async () => {
+  const db = fakeDatabase({ failOn: 'saleInsert' });
+  assert.equal((await sell(db, { ...saleBody, inventoryId: 12 })).code, 500);
+  assert.deepEqual(db.state.inventory.map(p => p.quantity), [2,1,0]);
+  assert.equal(db.state.sales.length, 2);
+  assert.equal(db.queries.at(-1).q, 'ROLLBACK');
+});
+
+test('ogiltigt inventory-ID avvisas innan transaktionen börjar', async () => {
+  const db = fakeDatabase();
+  for (const inventoryId of [-1, [], 0, "abc", 1.5, 2147483648]) {
+    assert.equal((await sell(db, { ...saleBody, inventoryId })).code, 400);
+  }
+  assert.equal(db.queries.length, 0);
+});
+
+test('två bildval av sista exemplaret kan inte skapa två försäljningar', async () => {
+  const db = fakeDatabase();
+  assert.equal((await sell(db, { ...saleBody, inventoryId: 12 })).code, 201);
+  assert.equal((await sell(db, { ...saleBody, inventoryId: 12 })).code, 409);
+  assert.equal(db.state.sales.length, 3);
+  assert.equal(db.state.inventory[1].quantity, 0);
 });
