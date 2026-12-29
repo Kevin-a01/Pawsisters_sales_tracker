@@ -3,6 +3,8 @@ import { dateKey } from "../calendar/calendarUtils.js";
 import {
   inventoryStatusCounts,
   stockStatus,
+  inventoryTotals,
+  totalRemainingToMake
 } from "../inventory/inventoryUtils.js";
 import {
   saleInventoryLabel,
@@ -50,7 +52,13 @@ export function stockOverview(products, groups) {
         Number(a.quantity) - Number(b.quantity) ||
         saleInventoryLabel(a).localeCompare(saleInventoryLabel(b), "sv"),
     );
-  return { ...counts, attention };
+  const totals = inventoryTotals(products)
+  return {
+    ...counts, attention,
+    quantity: totals.quantity,
+    value: totals.ore / 100,
+    remaining: totalRemainingToMake(products)
+  };
 }
 export function commissionOverview(items) {
   const open = items.filter((item) => !item.archived_at);

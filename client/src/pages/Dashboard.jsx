@@ -383,67 +383,34 @@ export default function Dashboard() {
         <section className={panel}>
           <SectionHeading
             icon={Package}
-            title="Lager att fylla på"
+            title="Lageröversikt"
             to="/inventory"
             linkText="Inventering"
           />
+
           <Resource resource={data.stock} onRetry={refresh}>
             {(stock) => (
-              <>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="rounded-xl bg-[#fcebdc] p-3 text-[#89532d]">
-                    <p className="text-xs font-medium">
-                      Få kvar (1–{lowStockLimit})
-                    </p>
-                    <p className="mt-1 text-2xl font-bold">{stock.low}</p>
-                  </div>
-                  <div className="rounded-xl bg-[#fbe6ec] p-3 text-[#963d62]">
-                    <p className="text-xs font-medium">Slutsålda</p>
-                    <p className="mt-1 text-2xl font-bold">{stock.empty}</p>
-                  </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="min-w-0 rounded-xl bg-[#e2f1e7] p-3 text-[#426f58]">
+                  <p className="text-xs font-medium">Lagervärde</p>
+
+                  <p className="mt-1 break-words text-2xl font-bold">
+                    {money(stock.value)}
+                  </p>
+
+                  <p className="mt-1 text-xs">{stock.quantity} st i lager</p>
                 </div>
-                {stock.attention.length ? (
-                  <ul className="mt-3 divide-y divide-[#f4e8ee]">
-                    {stock.attention.slice(0, 4).map((item) => (
-                      <li
-                        key={item.id}
-                        className="flex items-center justify-between gap-2 py-2.5 text-sm"
-                      >
-                        <Link
-                          to={
-                            item.group_id == null
-                              ? "/inventory"
-                              : "/inventory?group=" +
-                                encodeURIComponent(item.group_id)
-                          }
-                          className="min-w-0 break-words font-medium hover:underline"
-                        >
-                          {saleInventoryLabel(item)}
-                        </Link>
-                        <span
-                          className={
-                            "shrink-0 font-semibold tabular-nums " +
-                            (Number(item.quantity) === 0
-                              ? "text-[#963d62]"
-                              : "text-[#89532d]")
-                          }
-                        >
-                          {item.quantity} st
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="mt-3 flex items-center gap-2 text-sm text-[#426f58]">
-                    <CheckCircle2 size={16} /> Inget lågt lagersaldo.
+
+                <div className="min-w-0 rounded-xl bg-[#f4e3ef] p-3 text-[#86546e]">
+                  <p className="text-xs font-medium">Kvar att tillverka</p>
+
+                  <p className="mt-1 text-2xl font-bold">
+                    {stock.remaining} st
                   </p>
-                )}
-                {stock.attention.length > 4 && (
-                  <p className="mt-1 text-xs text-[#986c84]">
-                    + {stock.attention.length - 4} produkter till
-                  </p>
-                )}
-              </>
+
+                  <p className="mt-1 text-xs">Utifrån era tillverkningsmål</p>
+                </div>
+              </div>
             )}
           </Resource>
         </section>
