@@ -62,7 +62,8 @@ export default function AddInvItem() {
     category: inventoryCategories.includes(state?.category)
       ? state.category
       : "",
-    quantity: "",
+    // Nya planerade produkter kan börja på noll; detta är ett faktiskt värde, inte en placeholder.
+    quantity: "0",
     price: String(state?.price ?? ""),
     maker: makers.some((item) => item.name === state?.maker) ? state.maker : "",
     group_id: requestedGroup,
@@ -85,15 +86,19 @@ export default function AddInvItem() {
   const selectedGroup = groups.find(
     (group) => String(group.id) === form.group_id,
   );
-  const canSave =
-    !saving &&
-    form.name.trim() &&
-    form.category &&
-    form.maker &&
-    !imageError &&
-    values &&
-    goalValid &&
-    (!form.group_id || Boolean(selectedGroup));
+  // Kontrollera fälten uttryckligen. 0 i lager är inte samma sak som ett tomt fält.
+  const saveBlockers = [
+    !form.name.trim() && "produktnamn",
+    !form.category && "kategori",
+    !form.maker && "maker",
+    !parseInventoryNumbers(form.price, "0") && "giltigt pris",
+    !parseInventoryNumbers("0", form.quantity) &&
+      "giltigt lagerantal (0 eller mer)",
+    !goalValid && "giltigt tillverkningsmål (minst 1)",
+    Boolean(form.group_id) && !selectedGroup && "giltig produktgrupp",
+    Boolean(imageError) && "giltig bild eller välj att fortsätta utan bild",
+  ].filter(Boolean);
+  const canSave = !saving && values !== null && saveBlockers.length === 0;
   const returnPath = requestedGroup
     ? "/inventory?group=" + encodeURIComponent(requestedGroup)
     : "/inventory";
@@ -328,18 +333,20 @@ export default function AddInvItem() {
                   id="inv-quantity"
                   className={field}
                   inputMode="numeric"
-                  placeholder="0"
+                  placeholder="Ange antal"
                   value={form.quantity}
                   onChange={(e) => update("quantity", e.target.value)}
+                  aria-describedby="inv-quantity-help"
                   required
                 />
+                <p
+                  id="inv-quantity-help"
+                  className="mt-1 text-xs text-[#986c84]"
+                >
+                  0 är okej för produkter ni ännu inte tillverkat.
+                </p>
               </div>
             </div>
-            {form.price && form.quantity && !values && (
-              <p className="text-sm text-red-800">
-                Ange ett giltigt pris och ett helt antal (0 eller mer).
-              </p>
-            )}
             {/* Ett tillverkningsmål är valfritt även när en ny variant skapas. */}
             <div className="rounded-2xl border border-[#FCD4DF] bg-[#FEF2F6] p-3 sm:p-4">
               <label className="flex cursor-pointer items-center gap-3">
@@ -475,9 +482,17 @@ export default function AddInvItem() {
                 {error}
               </p>
             )}
+            {!saving && saveBlockers.length > 0 && (
+              <p id="inventory-save-help" className="text-sm text-[#986c84]">
+                För att spara, fyll i: {saveBlockers.join(", ")}.
+              </p>
+            )}
             <button
               type="submit"
               className={primary + " w-full"}
+              aria-describedby={
+                saveBlockers.length > 0 ? "inventory-save-help" : undefined
+              }
               disabled={!canSave}
             >
               <Heart size={17} /> {saving ? "Sparar…" : "Spara produkt"}
