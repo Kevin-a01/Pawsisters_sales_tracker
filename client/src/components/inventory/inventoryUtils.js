@@ -1,5 +1,10 @@
 // Lagerregler. Ändra lowStockLimit här för att justera varningen för lågt saldo.
-export const inventoryCategories = ["Virkat", "Stickers", "Pins", "Övrigt"];
+export const inventoryCategories = [
+  "Keychains",
+  "Plushies",
+  "Stickers",
+  "Övrigt",
+];
 // Inventory already uses T+M; sales registrations use T-M. Keep the saved values.
 export const inventoryMakers = ["T", "M", "T+M"];
 export const lowStockLimit = 5;
@@ -18,6 +23,34 @@ export function parseInventoryNumbers(price, quantity) {
   )
     return null;
   return { price: parsedPrice, quantity: parsedQuantity };
+}
+
+// Ett valfritt lagermål inför konventet, inte en gräns för hur mycket man får ha i lager.
+export function parseStockGoal(value) {
+  const clean = String(value ?? "").trim();
+  if (!clean) return null;
+  if (!/^\d+$/.test(clean) || Number(clean) < 1 || Number(clean) > 2147483647)
+    return undefined;
+  return Number(clean);
+}
+
+export function stockGoalProgress(product) {
+  const goal = parseStockGoal(product.stock_goal);
+  if (!goal) return null;
+  const quantity = Math.max(0, Number(product.quantity) || 0);
+  return {
+    goal,
+    quantity,
+    remaining: Math.max(goal - quantity, 0),
+    percent: Math.min(100, Math.round((quantity / goal) * 100)),
+  };
+}
+
+export function totalRemainingToMake(products) {
+  return products.reduce(
+    (sum, product) => sum + (stockGoalProgress(product)?.remaining ?? 0),
+    0,
+  );
 }
 
 export function stockStatus(quantity) {
@@ -49,7 +82,10 @@ export function filterInventory(
     (product) =>
       (maker === "Alla" || product.maker === maker) &&
       (category === "Alla" || product.category === category) &&
-      (stock === "all" || stockStatus(product.quantity) === stock) &&
+      (stock === "all" ||
+        (stock === "goal"
+          ? (stockGoalProgress(product)?.remaining ?? 0) > 0
+          : stockStatus(product.quantity) === stock)) &&
       (String(product.name ?? "")
         .toLowerCase()
         .includes(term) ||

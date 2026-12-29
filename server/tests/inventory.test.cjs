@@ -255,3 +255,160 @@ test("borttagning av en grupp tar inte bort några inventory-rader", async () =>
     /REFERENCES inventory_groups\(id\) ON DELETE SET NULL/,
   );
 });
+
+test("lagermålet ändras utan att skriva över saldot och skyddas mot samtidiga ändringar", async () => {
+  const { queries, invoke } = setup([{ id: 1, quantity: 2, stock_goal: 10 }]);
+  assert.equal(
+    (await invoke("PUT /:id", { stock_goal: 10, expectedStockGoal: null }))
+      .code,
+    200,
+  );
+  assert.equal(
+    queries[0].sql,
+    "UPDATE inventory SET stock_goal = $1 WHERE id = $2 AND stock_goal IS NOT DISTINCT FROM $3 RETURNING *",
+  );
+  assert.deepEqual(queries[0].params, [10, "1", null]);
+  assert.equal(
+    (await invoke("PUT /:id", { stock_goal: null, expectedStockGoal: 10 }))
+      .code,
+    200,
+  );
+  assert.deepEqual(queries[1].params, [null, "1", 10]);
+  assert.equal(
+    (
+      await setup([]).invoke("PUT /:id", {
+        stock_goal: 10,
+        expectedStockGoal: 8,
+      })
+    ).code,
+    409,
+  );
+});
+
+test("ogiltiga lagermål avvisas innan databasen anropas", async () => {
+  const { queries, invoke } = setup();
+  for (const stock_goal of [0, -1, 1.5, 2147483648, "abc", true, [10]]) {
+    assert.equal((await invoke("PUT /:id", { stock_goal })).code, 400);
+  }
+  assert.equal(
+    (await invoke("PUT /:id", { stock_goal: 10, expectedStockGoal: -1 })).code,
+    400,
+  );
+  assert.equal(queries.length, 0);
+});
+
+test("ny produkt sparar valfritt lagermål tillsammans med lagersaldo och produktgrupp", async () => {
+  const { queries, invoke } = setup([{ id: 1, quantity: 2, stock_goal: 10 }]);
+  const body = {
+    name: "Bee Plushie",
+    quantity: "2",
+    category: "Plushies",
+    maker: "T",
+    price: "150",
+  };
+  const file = { path: "test.png" };
+  assert.equal(
+    (await invoke("POST /", { ...body, stock_goal: "10", group_id: "7" }, file))
+      .code,
+    201,
+  );
+  assert.match(
+    queries[0].sql,
+    /group_id, stock_goal\) VALUES \(\$1, \$2, \$3, \$4, \$5, \$6, \$7, \$8\)/,
+  );
+  assert.deepEqual(queries[0].params, [
+    "Bee Plushie",
+    "2",
+    "Plushies",
+    "test.png",
+    "T",
+    "150",
+    7,
+    10,
+  ]);
+  assert.equal(
+    (await invoke("POST /", { ...body, stock_goal: "10" }, file)).code,
+    201,
+  );
+  assert.match(queries[1].sql, /price, stock_goal\) VALUES/);
+  assert.equal((await invoke("POST /", body, file)).code, 201);
+  assert.equal(
+    queries[2].sql,
+    "INSERT INTO inventory (name, quantity, category, image, maker, price) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
+  );
+  for (const stock_goal of ["0", "-1", "1.5", "2147483648", "abc", true]) {
+    assert.equal(
+      (await invoke("POST /", { ...body, stock_goal }, file)).code,
+      400,
+    );
+  }
+  assert.equal(queries.length, 3);
+});
+
+test("ny lagerprodukt kan börja med noll i lager, utan bild och med ett mål", async () => {
+  const { queries, invoke } = setup([
+    { id: 1, image: "", quantity: 0, stock_goal: 10 },
+  ]);
+  const body = {
+    name: "Bee Plushie",
+    quantity: "0",
+    category: "Plushies",
+    maker: "T",
+    price: "150",
+    stock_goal: "10",
+  };
+  const response = await invoke("POST /", body);
+  assert.equal(response.code, 201);
+  assert.equal(response.body.image, "");
+  assert.equal(response.body.product.quantity, 0);
+  assert.deepEqual(queries[0].params, [
+    "Bee Plushie",
+    "0",
+    "Plushies",
+    "",
+    "T",
+    "150",
+    10,
+  ]);
+  assert.equal(
+    (await invoke("POST /", { ...body, quantity: 0, price: 0 })).code,
+    201,
+  );
+  assert.equal((await invoke("POST /", { ...body, group_id: "7" })).code, 201);
+  assert.deepEqual(queries[2].params, [
+    "Bee Plushie",
+    "0",
+    "Plushies",
+    "",
+    "T",
+    "150",
+    7,
+    10,
+  ]);
+});
+
+test("obligatoriskt lagerantal och pris får inte vara tomma, negativa eller ogiltiga", async () => {
+  const { queries, invoke } = setup();
+  const body = {
+    name: "Bee Plushie",
+    quantity: "0",
+    category: "Plushies",
+    maker: "T",
+    price: "150",
+  };
+  for (const quantity of [
+    "",
+    null,
+    undefined,
+    "-1",
+    "1.5",
+    "2147483648",
+    true,
+  ]) {
+    assert.equal((await invoke("POST /", { ...body, quantity })).code, 400);
+  }
+  for (const price of ["", null, undefined, "-1", "1.234", "abc", true]) {
+    assert.equal((await invoke("POST /", { ...body, price })).code, 400);
+  }
+  assert.equal(queries.length, 0);
+});

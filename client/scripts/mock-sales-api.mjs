@@ -47,9 +47,9 @@ let tasks = [
 let inventory = [
   ["Cat Sticker",30,24,"Stickers","T"],
   ["Bunny Sticker",35,4,"Stickers","T"],
-  ["Paw Keychain",89,12,"Övrigt","M"],
-  ["Star Keychain",99,0,"Övrigt","M"],
-  ["Little Frog",50,3,"Virkat","M"],
+  ["Paw Keychain",89,12,"Keychains","M"],
+  ["Star Keychain",99,0,"Keychains","M"],
+  ["Little Frog",50,3,"Plushies","M"],
   ["Moon Charm",85,8,"Övrigt","T"],
   ["Flower Pin",60,17,"Pins","M"],
   ["Sticker Pack",70,22,"Stickers","T+M"],
@@ -58,12 +58,13 @@ let inventory = [
   ["Star Print",125,2,"Övrigt","T+M"],
   ["Crochet Cat",150,8,"Virkat","T"],
   ["Mystery Bag",100,5,"Övrigt","T"],
-  ["Strawberry Pin",55,19,"Pins","M"],
+  ["Strawberry Pin",55,19,"Övrigt","M"],
   ["Eevee Sticker",35,16,"Stickers","T",1],
   ["Vaporeon Sticker",35,4,"Stickers","T",1],
   ["Jolteon Sticker",40,0,"Stickers","T",1],
   ["Flareon Sticker",35,9,"Stickers","T",1],
-].map(([name,price,quantity,category,maker,group_id=null],index)=>({id:60+index,name,price,quantity,category,maker,image:"",group_id}));
+  ["Bee Plushie",150,2,"Plushies","T",null,10],
+].map(([name,price,quantity,category,maker,group_id=null,stock_goal=null],index)=>({id:60+index,name,price,quantity,category,maker,image:"",group_id,stock_goal}));
 let inventoryGroups = [{id:1,name:"Eevee"}];
 // Specialbeställningar: egen testdata, oberoende av konvent och lager.
 const daysAgo = days => new Date(Date.now() - days * 86400000).toISOString();
@@ -275,12 +276,14 @@ const server = http.createServer(async (req,res)=>{
       const name=String(form.get("name")||"").trim(),category=String(form.get("category")||""),maker=String(form.get("maker")||"");
       const price=Number(form.get("price")),quantity=Number(form.get("quantity"));
       const file=form.get("image");
-      if(!name||!category||!maker||!form.get("price")||!form.get("quantity")||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<0||!file||typeof file.arrayBuffer!=="function"||!["image/jpeg","image/png"].includes(file.type))return reply(400,{error:"Missing or invalid inventory fields"});
-      const image="data:"+file.type+";base64,"+Buffer.from(await file.arrayBuffer()).toString("base64");
+      if(!name||!category||!maker||!/^\d+(?:\.\d{1,2})?$/.test(String(form.get("price")??"").trim())||!Number.isFinite(price)||!/^\d+$/.test(String(form.get("quantity")??"").trim())||!Number.isInteger(quantity)||quantity<0||quantity>2147483647||(file!==null&&(typeof file.arrayBuffer!=="function"||!["image/jpeg","image/png"].includes(file.type))))return reply(400,{error:"Missing or invalid inventory fields"});
+      const image=file?"data:"+file.type+";base64,"+Buffer.from(await file.arrayBuffer()).toString("base64"):"";
       const group_id=groupIdValue(form.get("group_id"));
       if(group_id===undefined)return reply(400,{error:"Ogiltig produktgrupp"});
       if(group_id!==null&&!inventoryGroups.some(group=>group.id===group_id))return reply(409,{error:"Gruppen saknas"});
-      const product={id:nextId++,name,price,quantity,category,maker,image,group_id};
+      const stock_goal=groupIdValue(form.get("stock_goal"));
+      if(stock_goal===undefined)return reply(400,{error:"Ogiltigt lagermål"});
+      const product={id:nextId++,name,price,quantity,category,maker,image,group_id,stock_goal};
       inventory.push(product);
       return reply(201,{message:"Produkt är sparad",product,image});
     }
@@ -328,11 +331,17 @@ const server = http.createServer(async (req,res)=>{
         if(id!==null&&!inventoryGroups.some(group=>group.id===id))return reply(409,{error:"Gruppen saknas"});
         fields.group_id=id;
       }
+      if(body.stock_goal!==undefined){
+        const goal=groupIdValue(body.stock_goal),expected=groupIdValue(body.expectedStockGoal);
+        if(goal===undefined||(body.expectedStockGoal!==undefined&&expected===undefined))return reply(400,{error:"Ogiltigt lagermål"});
+        fields.stock_goal=goal;
+      }
       if(image)fields.image=image;
       if(!Object.keys(fields).length)return reply(400,{error:"Inga ändringar"});
       const product=inventory.find(item=>item.id===id);
       if(!product||("quantity" in fields&&body.expectedQuantity!==undefined&&product.quantity!==Number(body.expectedQuantity)))return reply(409,{error:"Produkten eller saldot har ändrats"});
       if("group_id" in fields&&body.expectedGroupId!==undefined&&(product.group_id??null)!==groupIdValue(body.expectedGroupId))return reply(409,{error:"Gruppen har ändrats"});
+      if("stock_goal" in fields&&body.expectedStockGoal!==undefined&&(product.stock_goal??null)!==groupIdValue(body.expectedStockGoal))return reply(409,{error:"Målet har ändrats"});
       Object.assign(product,fields);
       return reply(200,{product});
     }

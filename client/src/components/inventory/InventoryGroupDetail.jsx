@@ -16,6 +16,7 @@ import InventoryCard from "./InventoryCard";
 import {
   inventoryStatusCounts,
   inventoryTotals,
+  totalRemainingToMake,
   sortInventory,
 } from "./inventoryUtils";
 
@@ -95,7 +96,7 @@ export default function InventoryGroupDetail({
             </Link>
           </div>
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {[
             [
               "Totalt i lager",
@@ -109,6 +110,13 @@ export default function InventoryGroupDetail({
             ],
             ["Få kvar", counts.low, "bg-[#fcebdc] text-[#89532d]"],
             ["Slutsålda", counts.empty, "bg-[#fbe6ec] text-[#963d62]"],
+            [
+              "Kvar att tillverka",
+              members.some((p) => Object.hasOwn(p, "stock_goal"))
+                ? totalRemainingToMake(members) + " st"
+                : "–",
+              "bg-[#f4e3ef] text-[#86546e]",
+            ],
           ].map(([label, value, color]) => (
             <div key={label} className={"min-w-0 rounded-xl p-3 " + color}>
               <p className="text-xs font-medium">{label}</p>

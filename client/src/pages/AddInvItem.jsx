@@ -1,5 +1,5 @@
 // Formulär för en ny lagerprodukt med bild, pris och antal.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Link,
   useNavigate,
@@ -13,6 +13,7 @@ import {
   ImagePlus,
   PackagePlus,
   Sparkles,
+  Target,
 } from "lucide-react";
 import SalesLayout, {
   field,
@@ -27,7 +28,9 @@ import {
 import {
   inventoryCategories,
   parseInventoryNumbers,
+  parseStockGoal,
 } from "../components/inventory/inventoryUtils";
+import StockGoalProgress from "../components/inventory/StockGoalProgress";
 
 const makers = [
   {
@@ -59,32 +62,43 @@ export default function AddInvItem() {
     category: inventoryCategories.includes(state?.category)
       ? state.category
       : "",
-    quantity: "",
+    // Nya planerade produkter kan börja på noll; detta är ett faktiskt värde, inte en placeholder.
+    quantity: "0",
     price: String(state?.price ?? ""),
     maker: makers.some((item) => item.name === state?.maker) ? state.maker : "",
     group_id: requestedGroup,
+    stock_goal: "",
   });
+  const [hasGoal, setHasGoal] = useState(false);
   const [groups, setGroups] = useState([]);
   const [groupsReady, setGroupsReady] = useState(false);
   const [groupsError, setGroupsError] = useState(false);
   const [image, setImage] = useState(null);
+  const imageInput = useRef(null);
   const [preview, setPreview] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [imageError, setImageError] = useState("");
   const navigate = useNavigate();
   const values = parseInventoryNumbers(form.price, form.quantity);
+  const goal = hasGoal ? parseStockGoal(form.stock_goal) : null;
+  const goalValid = !hasGoal || typeof goal === "number";
   const selectedGroup = groups.find(
     (group) => String(group.id) === form.group_id,
   );
-  const canSave =
-    !saving &&
-    form.name.trim() &&
-    form.category &&
-    form.maker &&
-    image &&
-    values &&
-    (!form.group_id || Boolean(selectedGroup));
+  // Kontrollera fälten uttryckligen. 0 i lager är inte samma sak som ett tomt fält.
+  const saveBlockers = [
+    !form.name.trim() && "produktnamn",
+    !form.category && "kategori",
+    !form.maker && "maker",
+    !parseInventoryNumbers(form.price, "0") && "giltigt pris",
+    !parseInventoryNumbers("0", form.quantity) &&
+      "giltigt lagerantal (0 eller mer)",
+    !goalValid && "giltigt tillverkningsmål (minst 1)",
+    Boolean(form.group_id) && !selectedGroup && "giltig produktgrupp",
+    Boolean(imageError) && "giltig bild eller välj att fortsätta utan bild",
+  ].filter(Boolean);
+  const canSave = !saving && values !== null && saveBlockers.length === 0;
   const returnPath = requestedGroup
     ? "/inventory?group=" + encodeURIComponent(requestedGroup)
     : "/inventory";
@@ -139,7 +153,13 @@ export default function AddInvItem() {
     setImage(file);
   }
 
-  // Skicka bild och formulärvärden tillsammans till lagret.
+  function clearImage() {
+    setImage(null);
+    setImageError("");
+    if (imageInput.current) imageInput.current.value = "";
+  }
+
+  // Skicka formulärvärden med eller utan en produktbild till lagret.
   async function submit(e) {
     e.preventDefault();
     if (!canSave) return;
@@ -152,17 +172,21 @@ export default function AddInvItem() {
       data.append("quantity", String(values.quantity));
       data.append("price", String(values.price));
       data.append("maker", form.maker);
-      data.append("image", image);
+      if (image) data.append("image", image);
       if (form.group_id) data.append("group_id", form.group_id);
+      // Skicka endast målet när det är aktiverat och giltigt.
+      if (hasGoal) data.append("stock_goal", String(goal));
       await addInventoryItem(data);
       navigate(
         form.group_id
           ? "/inventory?group=" + encodeURIComponent(form.group_id)
           : "/inventory",
       );
-    } catch {
+    } catch (error) {
       setError(
-        "Kunde inte spara produkten. Kontrollera anslutningen och bilden.",
+        error.code === "STOCK_GOAL_MIGRATION_REQUIRED"
+          ? "Tillverkningsmål kräver kolumnen stock_goal i databasen. Avmarkera målet eller kör migreringen först."
+          : "Kunde inte spara produkten. Kontrollera anslutningen och bilden.",
       );
     } finally {
       setSaving(false);
@@ -309,18 +333,75 @@ export default function AddInvItem() {
                   id="inv-quantity"
                   className={field}
                   inputMode="numeric"
-                  placeholder="0"
+                  placeholder="Ange antal"
                   value={form.quantity}
                   onChange={(e) => update("quantity", e.target.value)}
+                  aria-describedby="inv-quantity-help"
                   required
                 />
+                <p
+                  id="inv-quantity-help"
+                  className="mt-1 text-xs text-[#986c84]"
+                >
+                  0 är okej för produkter ni ännu inte tillverkat.
+                </p>
               </div>
             </div>
-            {form.price && form.quantity && !values && (
-              <p className="text-sm text-red-800">
-                Ange ett giltigt pris och ett helt antal (0 eller mer).
-              </p>
-            )}
+            {/* Ett tillverkningsmål är valfritt även när en ny variant skapas. */}
+            <div className="rounded-2xl border border-[#FCD4DF] bg-[#FEF2F6] p-3 sm:p-4">
+              <label className="flex cursor-pointer items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FCD4DF] text-[#a75e81]">
+                  <Target size={20} aria-hidden="true" />
+                </div>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">
+                    Sätt ett tillverkningsmål
+                  </span>
+                  <span className="mt-1 block text-xs text-[#986c84]">
+                    Valfritt mål inför nästa konvent
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={hasGoal}
+                  onChange={(e) => setHasGoal(e.target.checked)}
+                  disabled={saving}
+                  className="h-5 w-5 shrink-0 accent-[#c54477]"
+                />
+              </label>
+              {hasGoal && (
+                <div className="mt-4 border-t border-[#edcada] pt-3">
+                  <label
+                    htmlFor="inv-stock-goal"
+                    className="mb-1.5 block text-sm font-semibold"
+                  >
+                    Önskat antal i lager
+                  </label>
+                  <input
+                    id="inv-stock-goal"
+                    className={field}
+                    inputMode="numeric"
+                    placeholder="T.ex. 10"
+                    value={form.stock_goal}
+                    onChange={(e) => update("stock_goal", e.target.value)}
+                    required
+                    disabled={saving}
+                    aria-invalid={goal === undefined}
+                  />
+                  {goal === undefined && (
+                    <p role="alert" className="mt-2 text-sm text-red-800">
+                      Ange ett positivt heltal.
+                    </p>
+                  )}
+                  {goalValid && values && (
+                    <StockGoalProgress
+                      product={{ stock_goal: goal, quantity: values.quantity }}
+                      compact
+                    />
+                  )}
+                </div>
+              )}
+            </div>
             <fieldset>
               <legend className="mb-2 text-sm font-semibold">Maker</legend>
               <div className="grid grid-cols-3 gap-2">
@@ -343,7 +424,7 @@ export default function AddInvItem() {
                 htmlFor="inv-image"
                 className="mb-2 block text-sm font-semibold"
               >
-                Produktbild
+                Produktbild (valfritt)
               </label>
               <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-[#d99ab8] bg-[#FEF2F6] p-4 sm:flex-row">
                 {preview ? (
@@ -360,17 +441,30 @@ export default function AddInvItem() {
                 <div className="w-full min-w-0 flex-1">
                   <input
                     id="inv-image"
+                    ref={imageInput}
                     type="file"
                     accept="image/jpeg,image/png"
                     onChange={chooseImage}
-                    required
                     className="block w-full text-sm text-[#986c84] file:mr-2 file:rounded-lg file:border-0 file:bg-white file:px-3 file:py-2 file:font-semibold file:text-[#86546e]"
                   />
-                  <p className="mt-2 text-xs text-[#986c84]">JPG eller PNG</p>
+                  <p className="mt-2 text-xs text-[#986c84]">
+                    JPG eller PNG. Utan bild visas en kategorisymbol i
+                    Inventory.
+                  </p>
                   {image && (
                     <p className="mt-1 break-all text-xs text-[#986c84]">
                       {image.name}
                     </p>
+                  )}
+                  {(image || imageError) && (
+                    <button
+                      type="button"
+                      className={secondary + " mt-2"}
+                      onClick={clearImage}
+                      disabled={saving}
+                    >
+                      {image ? "Ta bort vald bild" : "Fortsätt utan bild"}
+                    </button>
                   )}
                 </div>
               </div>
@@ -388,9 +482,17 @@ export default function AddInvItem() {
                 {error}
               </p>
             )}
+            {!saving && saveBlockers.length > 0 && (
+              <p id="inventory-save-help" className="text-sm text-[#986c84]">
+                För att spara, fyll i: {saveBlockers.join(", ")}.
+              </p>
+            )}
             <button
               type="submit"
               className={primary + " w-full"}
+              aria-describedby={
+                saveBlockers.length > 0 ? "inventory-save-help" : undefined
+              }
               disabled={!canSave}
             >
               <Heart size={17} /> {saving ? "Sparar…" : "Spara produkt"}

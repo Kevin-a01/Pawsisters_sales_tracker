@@ -15,6 +15,8 @@ const groupIdValue = (value) => {
   const id = Number(value);
   return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : undefined;
 };
+// Lagermålet är ett positivt heltal eller NULL (inget mål). Samma typ som group_id.
+const stockGoalValue = groupIdValue;
 const groupName = (value) =>
   typeof value === "string" && value.trim().length <= 100 ? value.trim() : "";
 
@@ -136,28 +138,48 @@ router.get("/", async (req, res) => {
 
 router.post("/", upload.single("image"), async (req, res) => {
   try {
-    const { name, quantity, category, maker, price } = req.body;
+    const { name, quantity, category, maker, price } = req.body || {};
     const file = req.file;
 
-    if (!name || !quantity || !category || !file || !maker || !price) {
-      return res.status(400).json({ error: " Missing required fields" });
+    // Noll är ett giltigt lagersaldo; en tom sträng eller ett negativt tal är det inte.
+    const validQuantity =
+      ["number", "string"].includes(typeof quantity) &&
+      /^\d+$/.test(String(quantity).trim()) &&
+      Number(quantity) <= 2147483647;
+    const validPrice =
+      ["number", "string"].includes(typeof price) &&
+      /^\d+(?:\.\d{1,2})?$/.test(String(price).trim()) &&
+      Number.isFinite(Number(price));
+    if (!name || !category || !maker || !validQuantity || !validPrice) {
+      return res.status(400).json({ error: "Ogiltig produktinformation." });
     }
 
     const groupId = groupIdValue(req.body.group_id ?? null);
     if (groupId === undefined)
       return res.status(400).json({ error: "Ogiltig produktgrupp." });
-    const imageUrl = file.path;
-    // Fristående produkter använder samma INSERT som tidigare.
-    const result =
-      groupId === null
-        ? await pool.query(
-            "INSERT INTO inventory (name, quantity, category, image, maker, price) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
-            [name, quantity, category, imageUrl, maker, price],
-          )
-        : await pool.query(
-            "INSERT INTO inventory (name, quantity, category, image, maker, price, group_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *",
-            [name, quantity, category, imageUrl, maker, price, groupId],
-          );
+    const goal = stockGoalValue(req.body.stock_goal ?? null);
+    if (goal === undefined)
+      return res.status(400).json({ error: "Ogiltigt lagermål." });
+
+    // Tom sträng ger samma bildfallback som i demoläget och fungerar även med NOT NULL.
+    const imageUrl = file?.path || "";
+    // Kolumnerna är fasta; värdena skickas som SQL-parametrar.
+    // Inget mål eller grupp: gamla INSERT fungerar även före respektive migrering.
+    const columns = ["name", "quantity", "category", "image", "maker", "price"];
+    const values = [name, quantity, category, imageUrl, maker, price];
+    if (groupId !== null) {
+      columns.push("group_id");
+      values.push(groupId);
+    }
+    if (goal !== null) {
+      columns.push("stock_goal");
+      values.push(goal);
+    }
+    const placeholders = values.map((_, index) => "$" + (index + 1));
+    const result = await pool.query(
+      `INSERT INTO inventory (${columns.join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
+      values,
+    );
     res.status(201).json({
       message: "Produkt är sparad",
       product: result.rows[0],
@@ -166,6 +188,11 @@ router.post("/", upload.single("image"), async (req, res) => {
   } catch (err) {
     if (err.code === "23503")
       return res.status(409).json({ error: "Produktgruppen saknas." });
+    if (err.code === "42703" && /stock_goal/i.test(err.message ?? ""))
+      return res.status(409).json({
+        code: "STOCK_GOAL_MIGRATION_REQUIRED",
+        error: "Kolumnen stock_goal saknas.",
+      });
     console.error("Error adding to inventory", err);
     res
       .status(500)
@@ -242,6 +269,12 @@ router.put("/:id", upload.single("image"), async (req, res) => {
       return res.status(400).json({ error: "Ogiltig produktgrupp." });
     set("group_id", groupId);
   }
+  if (body.stock_goal !== undefined) {
+    const goal = stockGoalValue(body.stock_goal);
+    if (goal === undefined)
+      return res.status(400).json({ error: "Ogiltigt lagermål." });
+    set("stock_goal", goal);
+  }
   if (req.file) set("image", req.file.path);
   if (!assignments.length)
     return res.status(400).json({ error: "Inga ändringar." });
@@ -262,6 +295,14 @@ router.put("/:id", upload.single("image"), async (req, res) => {
       return res.status(400).json({ error: "Ogiltig tidigare grupp." });
     values.push(expected);
     where += " AND group_id IS NOT DISTINCT FROM $" + values.length;
+  }
+  // Två makers får inte av misstag skriva över varandras mål.
+  if (body.stock_goal !== undefined && body.expectedStockGoal !== undefined) {
+    const expected = stockGoalValue(body.expectedStockGoal);
+    if (expected === undefined)
+      return res.status(400).json({ error: "Ogiltigt tidigare lagermål." });
+    values.push(expected);
+    where += " AND stock_goal IS NOT DISTINCT FROM $" + values.length;
   }
   try {
     const result = await pool.query(

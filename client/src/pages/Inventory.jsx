@@ -15,6 +15,7 @@ import {
   Search,
   ShoppingBag,
   PackageX,
+  Target,
 } from "lucide-react";
 import SalesLayout, {
   field,
@@ -30,6 +31,7 @@ import InventoryEditDialog from "../components/inventory/InventoryEditDialog";
 import InventoryGroupCard from "../components/inventory/InventoryGroupCard";
 import InventoryGroupDetail from "../components/inventory/InventoryGroupDetail";
 import InventoryGroupDialog from "../components/inventory/InventoryGroupDialog";
+import InventoryProductDetail from "../components/inventory/InventoryProductDetail";
 import {
   adjustInventoryStock,
   getInventoryGroups,
@@ -47,6 +49,7 @@ import {
   inventoryMakers,
   inventoryTotals,
   inventoryStatusCounts,
+  totalRemainingToMake,
   lowStockLimit,
 } from "../components/inventory/inventoryUtils";
 
@@ -80,7 +83,6 @@ function StockTile({
   onClick,
   detail,
   loading,
-  wide,
 }) {
   const Tag = onClick ? "button" : "div";
   return (
@@ -93,7 +95,7 @@ function StockTile({
             disabled: loading,
           }
         : {})}
-      className={`min-w-0 rounded-2xl border p-3 text-left sm:p-4 ${wide ? "col-span-3" : "col-span-2"} sm:col-span-1 ${color} ${selected ? "border-[#bd6390] ring-2 ring-[#bd6390]/30" : "border-transparent"} ${onClick ? "transition hover:border-[#bd6390] disabled:opacity-70 cursor-pointer" : ""}`}
+      className={`min-w-0 rounded-2xl border p-3 text-left sm:p-4 ${color} ${selected ? "border-[#bd6390] ring-2 ring-[#bd6390]/30" : "border-transparent"} ${onClick ? "transition hover:border-[#bd6390] disabled:opacity-70 cursor-pointer" : ""}`}
     >
       <div className="flex items-center justify-between gap-1">
         {createElement(Icon, { size: 19, "aria-hidden": true })}
@@ -112,6 +114,7 @@ export default function Inventory() {
   const [products, setProducts] = useState([]);
   const [params, setParams] = useSearchParams();
   const activeGroupId = params.get("group");
+  const activeItemId = params.get("item");
   const [variantGroups, setVariantGroups] = useState([]);
   const [groupsError, setGroupsError] = useState(false);
   const [groupDialog, setGroupDialog] = useState(null);
@@ -227,6 +230,10 @@ export default function Inventory() {
         )
       : [{ maker: null, entries: visible }];
   const activeGroup = groupMap.get(activeGroupId);
+  const activeProduct = products.find((p) => String(p.id) === activeItemId);
+  const productGroup = groupMap.get(String(activeProduct?.group_id));
+  const goalsAvailable =
+    !products.length || products.some((p) => Object.hasOwn(p, "stock_goal"));
   const activeMembers = activeGroup
     ? products.filter((p) => String(p.group_id) === activeGroupId)
     : [];
@@ -313,6 +320,8 @@ export default function Inventory() {
       setProducts((previous) =>
         previous.filter((item) => item.id !== product.id),
       );
+      if (activeItemId === String(product.id))
+        setParams(productGroup ? { group: String(productGroup.id) } : {});
       setNotice("Produkten har tagits bort.");
     } catch {
       setMutationError("Kunde inte ta bort produkten.");
@@ -327,6 +336,25 @@ export default function Inventory() {
       const result = await updateInventoryItem(id, values);
       replaceProduct(id, result);
       setNotice("Produkten har uppdaterats ♡");
+    } finally {
+      finishMutation();
+    }
+  }
+
+  // Spara bara målet, aldrig saldot. Befintliga försäljningar kan fortsätta som vanligt.
+  async function handleSaveGoal(id, goal, expectedStockGoal) {
+    if (!beginMutation()) throw new Error("Busy");
+    try {
+      const result = await updateInventoryItem(id, {
+        stock_goal: goal,
+        expectedStockGoal,
+      });
+      replaceProduct(id, result);
+      setNotice(
+        goal === null
+          ? "Målet har tagits bort."
+          : "Tillverkningsmålet har sparats ♡",
+      );
     } finally {
       finishMutation();
     }
@@ -419,7 +447,6 @@ export default function Inventory() {
         <InventoryEditDialog
           key={editing.id}
           product={editing}
-          categories={categories}
           makers={makers}
           variantGroups={variantGroups}
           groupsAvailable={!groupsError && !loading}
@@ -457,6 +484,47 @@ export default function Inventory() {
       )}
     </>
   );
+
+  // Varje enskild produkt har en egen URL och samma behöriga lagerfunktioner.
+  if (activeItemId)
+    return (
+      <SalesLayout section="inventory">
+        {loading ? (
+          <p role="status" className={panel}>
+            Laddar produkt…
+          </p>
+        ) : error || !activeProduct ? (
+          <div role="alert" className={panel}>
+            <p>{error || "Produkten finns inte längre."}</p>
+            <Link to="/inventory" className={secondary + " mt-3"}>
+              Tillbaka till Inventory
+            </Link>
+            <button
+              type="button"
+              className={secondary + " mt-3 ml-2"}
+              onClick={refresh}
+            >
+              Uppdatera
+            </button>
+          </div>
+        ) : (
+          <>
+            {feedback}
+            <InventoryProductDetail
+              key={activeProduct.id + ":" + (activeProduct.stock_goal ?? "")}
+              product={activeProduct}
+              group={productGroup}
+              busy={busy || Boolean(editing) || Boolean(groupDialog)}
+              onEdit={openEdit}
+              onDelete={handleDelete}
+              onAdjust={handleAdjust}
+              onSaveGoal={handleSaveGoal}
+            />
+          </>
+        )}
+        {dialogs}
+      </SalesLayout>
+    );
 
   // En egen detaljvy för gruppen, med URL som kan laddas om efter en ny variant.
   if (activeGroupId)
@@ -549,6 +617,17 @@ export default function Inventory() {
       selected: stock === "empty",
       onClick: () => changeStock(stock === "empty" ? "all" : "empty"),
     },
+    {
+      label: "Kvar att tillverka",
+      value: goalsAvailable ? totalRemainingToMake(scoped) + " st" : "–",
+      Icon: Target,
+      color: "bg-[#f4e3ef] text-[#86546e]",
+      detail: goalsAvailable ? "Utifrån era lagermål" : "Kräver databaskolumn",
+      selected: stock === "goal",
+      onClick: goalsAvailable
+        ? () => changeStock(stock === "goal" ? "all" : "goal")
+        : undefined,
+    },
   ];
 
   return (
@@ -597,12 +676,11 @@ export default function Inventory() {
           Översikten gäller vald sökning, kategori och maker.
         </p>
       )}
-      <div className="grid grid-cols-6 gap-2 sm:grid-cols-3 lg:grid-cols-5 sm:gap-3">
-        {cards.map((card, index) => (
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6 sm:gap-3">
+        {cards.map((card) => (
           <StockTile
             key={card.label}
             {...card}
-            wide={index < 2}
             loading={loading || Boolean(error)}
           />
         ))}
@@ -638,7 +716,10 @@ export default function Inventory() {
           >
             <option value="Alla">Alla kategorier</option>
             {categories.map((value) => (
-              <option key={value}>{value}</option>
+              <option key={value} value={value}>
+                {value}
+                {!inventoryCategories.includes(value) ? " (tidigare)" : ""}
+              </option>
             ))}
           </select>
           <select
@@ -651,6 +732,7 @@ export default function Inventory() {
             <option value="available">I lager (över {lowStockLimit} st)</option>
             <option value="low">Få kvar (1–{lowStockLimit} st)</option>
             <option value="empty">Slut i lager</option>
+            {goalsAvailable && <option value="goal">Kvar att tillverka</option>}
           </select>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">

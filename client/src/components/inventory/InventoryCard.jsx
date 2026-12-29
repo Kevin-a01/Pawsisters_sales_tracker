@@ -1,12 +1,15 @@
 // Produktkort och kompakt listrad delar alla saldo- och redigeringsknappar.
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Flower2,
+  KeyRound,
+  Heart,
+  ChevronRight,
   HeartHandshake,
   Layers3,
   Package,
   Pencil,
-  Pin,
   Sparkles,
   Sticker,
   Trash2,
@@ -15,10 +18,11 @@ import {
 } from "lucide-react";
 import { money } from "../sales/salesUtils";
 import { stockStatus } from "./inventoryUtils";
+import StockGoalProgress from "./StockGoalProgress";
 
 const categoryStyles = {
-  Virkat: {
-    Icon: Flower2,
+  Plushies: {
+    Icon: Heart,
     background: "bg-[#fcebdc]",
     color: "text-[#99653d]",
   },
@@ -27,7 +31,11 @@ const categoryStyles = {
     background: "bg-[#eae1fa]",
     color: "text-[#76569f]",
   },
-  Pins: { Icon: Pin, background: "bg-[#e2f1e7]", color: "text-[#507e66]" },
+  Keychains: {
+    Icon: KeyRound,
+    background: "bg-[#e2f1e7]",
+    color: "text-[#507e66]",
+  },
   Övrigt: {
     Icon: Package,
     background: "bg-[#FCD4DF]",
@@ -60,13 +68,13 @@ export function MakerMark({ maker }) {
 }
 
 // Visa produktens riktiga bild när den finns, annars en enkel kategorisymbol.
-function InventoryImage({ image, name, category, compact }) {
+export function InventoryImage({ image, name, category, compact, large }) {
   const [failed, setFailed] = useState(false);
   const { Icon, background, color } =
     categoryStyles[category] ?? categoryStyles["Övrigt"];
   return (
     <div
-      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl ${compact ? "h-16 w-16 sm:h-20 sm:w-20" : "aspect-[5/3] max-h-44 w-full"} ${image && !failed ? "bg-[#faf7f9]" : background}`}
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl ${large ? "aspect-square max-h-80 w-full" : compact ? "h-16 w-16 sm:h-20 sm:w-20" : "aspect-[5/3] max-h-44 w-full"} ${image && !failed ? "bg-[#faf7f9]" : background}`}
     >
       {image && !failed ? (
         <img
@@ -89,7 +97,7 @@ function InventoryImage({ image, name, category, compact }) {
 const action =
   "inline-flex h-9 min-w-9 shrink-0 items-center justify-center rounded-lg border border-[#edcada] bg-white px-2 text-[#86546e] hover:bg-[#FEF2F6] disabled:opacity-40";
 
-function StockControls({ product, onAdjust, busy }) {
+export function StockControls({ product, onAdjust, busy }) {
   return (
     <div className="flex items-center gap-1.5" aria-label="Lagerjustering">
       <button
@@ -139,18 +147,25 @@ export default function InventoryCard({
   compact = false,
 }) {
   const status = statusStyles[stockStatus(product.quantity)];
+  const detailPath = "/inventory?item=" + encodeURIComponent(product.id);
   return (
     <article
       aria-label={product.name}
       className={`min-w-0 rounded-2xl border border-[#FCD4DF] bg-white p-3 shadow-sm transition-colors hover:border-[#d99ab8] ${compact ? "flex flex-wrap items-center gap-3 sm:flex-nowrap" : "flex h-full flex-col gap-3"}`}
     >
-      <InventoryImage
-        key={product.image || "placeholder"}
-        image={product.image}
-        name={product.name}
-        category={product.category}
-        compact={compact}
-      />
+      <Link
+        to={detailPath}
+        className={compact ? "shrink-0 rounded-xl" : "block rounded-xl"}
+        aria-label={`Visa ${product.name}`}
+      >
+        <InventoryImage
+          key={product.image || "placeholder"}
+          image={product.image}
+          name={product.name}
+          category={product.category}
+          compact={compact}
+        />
+      </Link>
       <div className={`min-w-0 ${compact ? "flex-1 basis-32" : "flex-1"}`}>
         <div className="flex flex-wrap items-center gap-1.5">
           <MakerMark maker={product.maker} />
@@ -161,7 +176,13 @@ export default function InventoryCard({
           </span>
         </div>
         <h3 className="mt-1.5 break-words font-bold leading-snug text-[#79536b]">
-          {product.name}
+          <Link
+            to={detailPath}
+            className="inline-flex items-center gap-1 hover:underline"
+          >
+            {product.name}
+            <ChevronRight size={16} className="shrink-0" aria-hidden="true" />
+          </Link>
         </h3>
         <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <p className="text-lg font-bold tabular-nums text-[#86546e]">
@@ -171,6 +192,7 @@ export default function InventoryCard({
             {product.category}
           </span>
         </div>
+        <StockGoalProgress product={product} compact />
         {onGroup && (
           <button
             type="button"
