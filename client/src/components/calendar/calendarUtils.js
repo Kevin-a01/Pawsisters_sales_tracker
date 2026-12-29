@@ -16,7 +16,8 @@ export const weekStart = (date) =>
   dayjs(date && dayjs(date).isValid() ? date : undefined).startOf("isoWeek");
 export const weekDays = (date) =>
   Array.from({ length: 7 }, (_, index) => weekStart(date).add(index, "day"));
-export const calendarLink = (date) => "/?week=" + dateKey(weekStart(date));
+export const calendarLink = (date) =>
+  "/calendar?week=" + dateKey(weekStart(date));
 export const dayTitle = (date) => {
   const title = dayjs(date).format("dddd D MMMM YYYY");
   return title.charAt(0).toUpperCase() + title.slice(1);

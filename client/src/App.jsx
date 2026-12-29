@@ -1,5 +1,11 @@
 // Sidornas adresser. Här kopplas varje URL till rätt React-komponent.
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import {
+  BrowserRouter as Router,
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+} from "react-router-dom";
 import AddProduct from "./pages/AddProduct";
 import SalesDetail from "./pages/SalesDetail";
 import SalesTracker from "./SalesTracker";
@@ -13,13 +19,26 @@ import AddInvItem from "./pages/AddInvItem";
 import ConYear from "./pages/ConYear";
 import SalesArchive from "./pages/SalesArchive";
 import Commissions from "./pages/Commissions";
+import Dashboard from "./pages/Dashboard";
+
+// Gamla bokmärken för veckor och månader fortsätter att öppna kalendern.
+function Home() {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  return params.has("week") || params.has("month") ? (
+    <Navigate to={"/calendar" + search} replace />
+  ) : (
+    <Dashboard />
+  );
+}
 
 function App() {
   return (
     <>
       <Router>
         <Routes>
-          <Route path="/" element={<StartPage />} />
+          <Route path="/" element={<Home />} />
+          <Route path="/calendar" element={<StartPage />} />
           <Route path="/sales-tracker" element={<SalesTracker />} />
           <Route path="/sales-archive" element={<SalesArchive />} />
           <Route path="/add-product" element={<AddProduct />} />

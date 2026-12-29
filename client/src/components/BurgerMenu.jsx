@@ -36,7 +36,7 @@ export default function BurgerMenu() {
         <div className="mt-3">
           <div className=" hidden md:flex justify-between w-screen gap-3 pl-2 p-1 text-2xl text-[#F277B2]">
             <div className="md:flex gap-3">
-              <Link to="/" className="">
+              <Link to="/calendar" className="">
                 Schedule
               </Link>
               <Link to="/sales-tracker">SalesTracker</Link>
@@ -99,7 +99,7 @@ export default function BurgerMenu() {
         {/* Mobile Menu */}
         <ul className="md:hidden mt-4 text-[#F4538B] text-xl p-2 w-fit">
           <div className="flex flex-col gap-3 justify-center mt-3">
-            <Link to="/" className="">
+            <Link to="/calendar" className="">
               Schedule
             </Link>
             <Link to="/sales-tracker">SalesTracker</Link>
