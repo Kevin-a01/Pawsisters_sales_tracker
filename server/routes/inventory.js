@@ -148,18 +148,28 @@ router.post("/", upload.single("image"), async (req, res) => {
     const groupId = groupIdValue(req.body.group_id ?? null);
     if (groupId === undefined)
       return res.status(400).json({ error: "Ogiltig produktgrupp." });
+    const goal = stockGoalValue(req.body.stock_goal ?? null);
+    if (goal === undefined)
+      return res.status(400).json({ error: "Ogiltigt lagermål." });
+
     const imageUrl = file.path;
-    // Fristående produkter använder samma INSERT som tidigare.
-    const result =
-      groupId === null
-        ? await pool.query(
-            "INSERT INTO inventory (name, quantity, category, image, maker, price) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
-            [name, quantity, category, imageUrl, maker, price],
-          )
-        : await pool.query(
-            "INSERT INTO inventory (name, quantity, category, image, maker, price, group_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *",
-            [name, quantity, category, imageUrl, maker, price, groupId],
-          );
+    // Kolumnerna är fasta; värdena skickas som SQL-parametrar.
+    // Inget mål eller grupp: gamla INSERT fungerar även före respektive migrering.
+    const columns = ["name", "quantity", "category", "image", "maker", "price"];
+    const values = [name, quantity, category, imageUrl, maker, price];
+    if (groupId !== null) {
+      columns.push("group_id");
+      values.push(groupId);
+    }
+    if (goal !== null) {
+      columns.push("stock_goal");
+      values.push(goal);
+    }
+    const placeholders = values.map((_, index) => "$" + (index + 1));
+    const result = await pool.query(
+      `INSERT INTO inventory (${columns.join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
+      values,
+    );
     res.status(201).json({
       message: "Produkt är sparad",
       product: result.rows[0],
@@ -168,6 +178,11 @@ router.post("/", upload.single("image"), async (req, res) => {
   } catch (err) {
     if (err.code === "23503")
       return res.status(409).json({ error: "Produktgruppen saknas." });
+    if (err.code === "42703" && /stock_goal/i.test(err.message ?? ""))
+      return res.status(409).json({
+        code: "STOCK_GOAL_MIGRATION_REQUIRED",
+        error: "Kolumnen stock_goal saknas.",
+      });
     console.error("Error adding to inventory", err);
     res
       .status(500)

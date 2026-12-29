@@ -296,3 +296,51 @@ test("ogiltiga lagermål avvisas innan databasen anropas", async () => {
   );
   assert.equal(queries.length, 0);
 });
+
+test("ny produkt sparar valfritt lagermål tillsammans med lagersaldo och produktgrupp", async () => {
+  const { queries, invoke } = setup([{ id: 1, quantity: 2, stock_goal: 10 }]);
+  const body = {
+    name: "Bee Plushie",
+    quantity: "2",
+    category: "Plushies",
+    maker: "T",
+    price: "150",
+  };
+  const file = { path: "test.png" };
+  assert.equal(
+    (await invoke("POST /", { ...body, stock_goal: "10", group_id: "7" }, file))
+      .code,
+    201,
+  );
+  assert.match(
+    queries[0].sql,
+    /group_id, stock_goal\) VALUES \(\$1, \$2, \$3, \$4, \$5, \$6, \$7, \$8\)/,
+  );
+  assert.deepEqual(queries[0].params, [
+    "Bee Plushie",
+    "2",
+    "Plushies",
+    "test.png",
+    "T",
+    "150",
+    7,
+    10,
+  ]);
+  assert.equal(
+    (await invoke("POST /", { ...body, stock_goal: "10" }, file)).code,
+    201,
+  );
+  assert.match(queries[1].sql, /price, stock_goal\) VALUES/);
+  assert.equal((await invoke("POST /", body, file)).code, 201);
+  assert.equal(
+    queries[2].sql,
+    "INSERT INTO inventory (name, quantity, category, image, maker, price) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
+  );
+  for (const stock_goal of ["0", "-1", "1.5", "2147483648", "abc", true]) {
+    assert.equal(
+      (await invoke("POST /", { ...body, stock_goal }, file)).code,
+      400,
+    );
+  }
+  assert.equal(queries.length, 3);
+});

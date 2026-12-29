@@ -281,7 +281,9 @@ const server = http.createServer(async (req,res)=>{
       const group_id=groupIdValue(form.get("group_id"));
       if(group_id===undefined)return reply(400,{error:"Ogiltig produktgrupp"});
       if(group_id!==null&&!inventoryGroups.some(group=>group.id===group_id))return reply(409,{error:"Gruppen saknas"});
-      const product={id:nextId++,name,price,quantity,category,maker,image,group_id,stock_goal:null};
+      const stock_goal=groupIdValue(form.get("stock_goal"));
+      if(stock_goal===undefined)return reply(400,{error:"Ogiltigt lagermål"});
+      const product={id:nextId++,name,price,quantity,category,maker,image,group_id,stock_goal};
       inventory.push(product);
       return reply(201,{message:"Produkt är sparad",product,image});
     }
