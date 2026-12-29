@@ -449,7 +449,7 @@ export default function AddInvItem() {
                   />
                   <p className="mt-2 text-xs text-[#986c84]">
                     JPG eller PNG. Utan bild visas en kategorisymbol i
-                    Inventory.
+                    Inventeringen.
                   </p>
                   {image && (
                     <p className="mt-1 break-all text-xs text-[#986c84]">
