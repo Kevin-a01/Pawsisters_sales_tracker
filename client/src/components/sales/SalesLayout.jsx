@@ -7,10 +7,12 @@ import {
   Heart,
   Package,
   ClipboardList,
+  LayoutDashboard,
   ShoppingBag,
 } from "lucide-react";
 
 const links = [
+  { to: "/", text: "Överblick", Icon: LayoutDashboard, section: "dashboard" },
   {
     to: "/sales-tracker",
     text: "Försäljning",
@@ -18,7 +20,12 @@ const links = [
     section: "sales",
   },
   { to: "/sales-archive", text: "Lagring", Icon: Archive, section: "archive" },
-  { to: "/", text: "Kalender", Icon: CalendarDays, section: "calendar" },
+  {
+    to: "/calendar",
+    text: "Kalender",
+    Icon: CalendarDays,
+    section: "calendar",
+  },
   {
     to: "/inventory",
     text: "Inventering",
@@ -39,7 +46,7 @@ export default function SalesLayout({ children, section = "sales" }) {
       <header className="border-b border-[#FCD4DF] bg-white/80">
         <div className="mx-auto max-w-6xl px-4 py-4 sm:px-7">
           <div className="flex items-center justify-between gap-3">
-            <NavLink to="/sales-tracker" className="flex items-center gap-3">
+            <NavLink to="/" className="flex items-center gap-3">
               <img
                 src={import.meta.env.BASE_URL + "pawsisters-logo.webp"}
                 alt="Pawsisters logotyp"
@@ -60,7 +67,10 @@ export default function SalesLayout({ children, section = "sales" }) {
               aria-hidden="true"
             />
           </div>
-          <nav aria-label="Huvudmeny" className="mt-4 flex flex-wrap gap-2">
+          <nav
+            aria-label="Huvudmeny"
+            className="mt-4 grid grid-cols-2 gap-1 min-[375px]:grid-cols-3 sm:flex sm:flex-wrap sm:gap-2"
+          >
             {links.map(({ to, text, Icon, section: linkSection }) => {
               const selected = linkSection === section;
               return (
@@ -68,7 +78,7 @@ export default function SalesLayout({ children, section = "sales" }) {
                   key={to}
                   to={to}
                   end={to === "/"}
-                  className={`inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-colors sm:px-4 ${selected ? "bg-[#FCD4DF] text-[#86546e]" : "text-[#986c84] hover:bg-[#FEF2F6]"}`}
+                  className={`inline-flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-1 py-2 text-[13px] font-medium transition-colors sm:justify-start sm:gap-2 sm:px-4 sm:text-sm ${selected ? "bg-[#FCD4DF] text-[#86546e]" : "text-[#986c84] hover:bg-[#FEF2F6]"}`}
                 >
                   {createElement(Icon, { size: 17, "aria-hidden": true })}
                   {text}

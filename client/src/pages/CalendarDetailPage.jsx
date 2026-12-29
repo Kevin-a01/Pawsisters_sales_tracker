@@ -138,7 +138,7 @@ export default function CalendarDetailPage() {
   return (
     <SalesLayout section="calendar">
       <Link
-        to={search ? "/" + search : calendarLink(date)}
+        to={search ? "/calendar" + search : calendarLink(date)}
         className={secondary + " mb-5"}
       >
         Tillbaka till kalendern

@@ -24,7 +24,7 @@ test("ISO week starts on Monday, including Sunday", () => {
   ]);
 });
 test("calendar back link preserves a week across a year boundary", () => {
-  assert.equal(calendarLink("2027-01-01"), "/?week=2026-12-28");
+  assert.equal(calendarLink("2027-01-01"), "/calendar?week=2026-12-28");
 });
 test("event date matching keeps PostgreSQL date values", () => {
   const events = [{ date: "2026-12-27T00:00:00.000Z" }, { date: "2026-12-28" }];
