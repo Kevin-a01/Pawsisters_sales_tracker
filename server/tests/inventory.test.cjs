@@ -344,3 +344,71 @@ test("ny produkt sparar valfritt lagermål tillsammans med lagersaldo och produk
   }
   assert.equal(queries.length, 3);
 });
+
+test("ny lagerprodukt kan börja med noll i lager, utan bild och med ett mål", async () => {
+  const { queries, invoke } = setup([
+    { id: 1, image: "", quantity: 0, stock_goal: 10 },
+  ]);
+  const body = {
+    name: "Bee Plushie",
+    quantity: "0",
+    category: "Plushies",
+    maker: "T",
+    price: "150",
+    stock_goal: "10",
+  };
+  const response = await invoke("POST /", body);
+  assert.equal(response.code, 201);
+  assert.equal(response.body.image, "");
+  assert.equal(response.body.product.quantity, 0);
+  assert.deepEqual(queries[0].params, [
+    "Bee Plushie",
+    "0",
+    "Plushies",
+    "",
+    "T",
+    "150",
+    10,
+  ]);
+  assert.equal(
+    (await invoke("POST /", { ...body, quantity: 0, price: 0 })).code,
+    201,
+  );
+  assert.equal((await invoke("POST /", { ...body, group_id: "7" })).code, 201);
+  assert.deepEqual(queries[2].params, [
+    "Bee Plushie",
+    "0",
+    "Plushies",
+    "",
+    "T",
+    "150",
+    7,
+    10,
+  ]);
+});
+
+test("obligatoriskt lagerantal och pris får inte vara tomma, negativa eller ogiltiga", async () => {
+  const { queries, invoke } = setup();
+  const body = {
+    name: "Bee Plushie",
+    quantity: "0",
+    category: "Plushies",
+    maker: "T",
+    price: "150",
+  };
+  for (const quantity of [
+    "",
+    null,
+    undefined,
+    "-1",
+    "1.5",
+    "2147483648",
+    true,
+  ]) {
+    assert.equal((await invoke("POST /", { ...body, quantity })).code, 400);
+  }
+  for (const price of ["", null, undefined, "-1", "1.234", "abc", true]) {
+    assert.equal((await invoke("POST /", { ...body, price })).code, 400);
+  }
+  assert.equal(queries.length, 0);
+});

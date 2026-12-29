@@ -276,8 +276,8 @@ const server = http.createServer(async (req,res)=>{
       const name=String(form.get("name")||"").trim(),category=String(form.get("category")||""),maker=String(form.get("maker")||"");
       const price=Number(form.get("price")),quantity=Number(form.get("quantity"));
       const file=form.get("image");
-      if(!name||!category||!maker||!form.get("price")||!form.get("quantity")||!Number.isFinite(price)||price<0||!Number.isInteger(quantity)||quantity<0||!file||typeof file.arrayBuffer!=="function"||!["image/jpeg","image/png"].includes(file.type))return reply(400,{error:"Missing or invalid inventory fields"});
-      const image="data:"+file.type+";base64,"+Buffer.from(await file.arrayBuffer()).toString("base64");
+      if(!name||!category||!maker||!/^\d+(?:\.\d{1,2})?$/.test(String(form.get("price")??"").trim())||!Number.isFinite(price)||!/^\d+$/.test(String(form.get("quantity")??"").trim())||!Number.isInteger(quantity)||quantity<0||quantity>2147483647||(file!==null&&(typeof file.arrayBuffer!=="function"||!["image/jpeg","image/png"].includes(file.type))))return reply(400,{error:"Missing or invalid inventory fields"});
+      const image=file?"data:"+file.type+";base64,"+Buffer.from(await file.arrayBuffer()).toString("base64"):"";
       const group_id=groupIdValue(form.get("group_id"));
       if(group_id===undefined)return reply(400,{error:"Ogiltig produktgrupp"});
       if(group_id!==null&&!inventoryGroups.some(group=>group.id===group_id))return reply(409,{error:"Gruppen saknas"});

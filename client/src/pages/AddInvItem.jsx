@@ -1,5 +1,5 @@
 // Formulär för en ny lagerprodukt med bild, pris och antal.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Link,
   useNavigate,
@@ -73,6 +73,7 @@ export default function AddInvItem() {
   const [groupsReady, setGroupsReady] = useState(false);
   const [groupsError, setGroupsError] = useState(false);
   const [image, setImage] = useState(null);
+  const imageInput = useRef(null);
   const [preview, setPreview] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -89,7 +90,7 @@ export default function AddInvItem() {
     form.name.trim() &&
     form.category &&
     form.maker &&
-    image &&
+    !imageError &&
     values &&
     goalValid &&
     (!form.group_id || Boolean(selectedGroup));
@@ -147,7 +148,13 @@ export default function AddInvItem() {
     setImage(file);
   }
 
-  // Skicka bild och formulärvärden tillsammans till lagret.
+  function clearImage() {
+    setImage(null);
+    setImageError("");
+    if (imageInput.current) imageInput.current.value = "";
+  }
+
+  // Skicka formulärvärden med eller utan en produktbild till lagret.
   async function submit(e) {
     e.preventDefault();
     if (!canSave) return;
@@ -160,7 +167,7 @@ export default function AddInvItem() {
       data.append("quantity", String(values.quantity));
       data.append("price", String(values.price));
       data.append("maker", form.maker);
-      data.append("image", image);
+      if (image) data.append("image", image);
       if (form.group_id) data.append("group_id", form.group_id);
       // Skicka endast målet när det är aktiverat och giltigt.
       if (hasGoal) data.append("stock_goal", String(goal));
@@ -410,7 +417,7 @@ export default function AddInvItem() {
                 htmlFor="inv-image"
                 className="mb-2 block text-sm font-semibold"
               >
-                Produktbild
+                Produktbild (valfritt)
               </label>
               <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-[#d99ab8] bg-[#FEF2F6] p-4 sm:flex-row">
                 {preview ? (
@@ -427,17 +434,30 @@ export default function AddInvItem() {
                 <div className="w-full min-w-0 flex-1">
                   <input
                     id="inv-image"
+                    ref={imageInput}
                     type="file"
                     accept="image/jpeg,image/png"
                     onChange={chooseImage}
-                    required
                     className="block w-full text-sm text-[#986c84] file:mr-2 file:rounded-lg file:border-0 file:bg-white file:px-3 file:py-2 file:font-semibold file:text-[#86546e]"
                   />
-                  <p className="mt-2 text-xs text-[#986c84]">JPG eller PNG</p>
+                  <p className="mt-2 text-xs text-[#986c84]">
+                    JPG eller PNG. Utan bild visas en kategorisymbol i
+                    Inventory.
+                  </p>
                   {image && (
                     <p className="mt-1 break-all text-xs text-[#986c84]">
                       {image.name}
                     </p>
+                  )}
+                  {(image || imageError) && (
+                    <button
+                      type="button"
+                      className={secondary + " mt-2"}
+                      onClick={clearImage}
+                      disabled={saving}
+                    >
+                      {image ? "Ta bort vald bild" : "Fortsätt utan bild"}
+                    </button>
                   )}
                 </div>
               </div>

@@ -138,11 +138,20 @@ router.get("/", async (req, res) => {
 
 router.post("/", upload.single("image"), async (req, res) => {
   try {
-    const { name, quantity, category, maker, price } = req.body;
+    const { name, quantity, category, maker, price } = req.body || {};
     const file = req.file;
 
-    if (!name || !quantity || !category || !file || !maker || !price) {
-      return res.status(400).json({ error: " Missing required fields" });
+    // Noll är ett giltigt lagersaldo; en tom sträng eller ett negativt tal är det inte.
+    const validQuantity =
+      ["number", "string"].includes(typeof quantity) &&
+      /^\d+$/.test(String(quantity).trim()) &&
+      Number(quantity) <= 2147483647;
+    const validPrice =
+      ["number", "string"].includes(typeof price) &&
+      /^\d+(?:\.\d{1,2})?$/.test(String(price).trim()) &&
+      Number.isFinite(Number(price));
+    if (!name || !category || !maker || !validQuantity || !validPrice) {
+      return res.status(400).json({ error: "Ogiltig produktinformation." });
     }
 
     const groupId = groupIdValue(req.body.group_id ?? null);
@@ -152,7 +161,8 @@ router.post("/", upload.single("image"), async (req, res) => {
     if (goal === undefined)
       return res.status(400).json({ error: "Ogiltigt lagermål." });
 
-    const imageUrl = file.path;
+    // Tom sträng ger samma bildfallback som i demoläget och fungerar även med NOT NULL.
+    const imageUrl = file?.path || "";
     // Kolumnerna är fasta; värdena skickas som SQL-parametrar.
     // Inget mål eller grupp: gamla INSERT fungerar även före respektive migrering.
     const columns = ["name", "quantity", "category", "image", "maker", "price"];
