@@ -482,11 +482,11 @@ export default function AddInvItem() {
                 {error}
               </p>
             )}
-            {!saving && saveBlockers.length > 0 && (
+            {/*  {!saving && saveBlockers.length > 0 && (
               <p id="inventory-save-help" className="text-sm text-[#986c84]">
                 För att spara, fyll i: {saveBlockers.join(", ")}.
               </p>
-            )}
+            )} */}
             <button
               type="submit"
               className={primary + " w-full"}
