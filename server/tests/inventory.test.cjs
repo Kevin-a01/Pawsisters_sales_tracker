@@ -255,3 +255,44 @@ test("borttagning av en grupp tar inte bort några inventory-rader", async () =>
     /REFERENCES inventory_groups\(id\) ON DELETE SET NULL/,
   );
 });
+
+test("lagermålet ändras utan att skriva över saldot och skyddas mot samtidiga ändringar", async () => {
+  const { queries, invoke } = setup([{ id: 1, quantity: 2, stock_goal: 10 }]);
+  assert.equal(
+    (await invoke("PUT /:id", { stock_goal: 10, expectedStockGoal: null }))
+      .code,
+    200,
+  );
+  assert.equal(
+    queries[0].sql,
+    "UPDATE inventory SET stock_goal = $1 WHERE id = $2 AND stock_goal IS NOT DISTINCT FROM $3 RETURNING *",
+  );
+  assert.deepEqual(queries[0].params, [10, "1", null]);
+  assert.equal(
+    (await invoke("PUT /:id", { stock_goal: null, expectedStockGoal: 10 }))
+      .code,
+    200,
+  );
+  assert.deepEqual(queries[1].params, [null, "1", 10]);
+  assert.equal(
+    (
+      await setup([]).invoke("PUT /:id", {
+        stock_goal: 10,
+        expectedStockGoal: 8,
+      })
+    ).code,
+    409,
+  );
+});
+
+test("ogiltiga lagermål avvisas innan databasen anropas", async () => {
+  const { queries, invoke } = setup();
+  for (const stock_goal of [0, -1, 1.5, 2147483648, "abc", true, [10]]) {
+    assert.equal((await invoke("PUT /:id", { stock_goal })).code, 400);
+  }
+  assert.equal(
+    (await invoke("PUT /:id", { stock_goal: 10, expectedStockGoal: -1 })).code,
+    400,
+  );
+  assert.equal(queries.length, 0);
+});

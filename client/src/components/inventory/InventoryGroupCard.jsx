@@ -3,7 +3,7 @@ import { ChevronRight, Layers3, Package } from "lucide-react";
 import { Link } from "react-router-dom";
 import { money } from "../sales/salesUtils";
 import { MakerMark } from "./InventoryCard";
-import { inventoryStatusCounts } from "./inventoryUtils";
+import { inventoryStatusCounts, totalRemainingToMake } from "./inventoryUtils";
 
 export default function InventoryGroupCard({ entry, compact }) {
   const { group, matching, members, quantity, maker } = entry;
@@ -16,6 +16,7 @@ export default function InventoryGroupCard({ entry, compact }) {
       : money(min) + " – " + money(max)
     : "";
   const counts = inventoryStatusCounts(matching);
+  const remaining = totalRemainingToMake(matching);
   const thumbnails = [
     ...members.filter((p) => p.image),
     ...members.filter((p) => !p.image),
@@ -97,6 +98,11 @@ export default function InventoryGroupCard({ entry, compact }) {
           {counts.low > 0 && (
             <span className="rounded-lg bg-[#fcebdc] px-2 py-1.5 text-[#99653d]">
               {counts.low} få kvar
+            </span>
+          )}
+          {remaining > 0 && (
+            <span className="rounded-lg bg-[#f4e3ef] px-2 py-1.5 text-[#86546e]">
+              {remaining} kvar att göra
             </span>
           )}
           {counts.empty > 0 && (

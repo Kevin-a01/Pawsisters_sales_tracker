@@ -15,6 +15,8 @@ const groupIdValue = (value) => {
   const id = Number(value);
   return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : undefined;
 };
+// Lagermålet är ett positivt heltal eller NULL (inget mål). Samma typ som group_id.
+const stockGoalValue = groupIdValue;
 const groupName = (value) =>
   typeof value === "string" && value.trim().length <= 100 ? value.trim() : "";
 
@@ -242,6 +244,12 @@ router.put("/:id", upload.single("image"), async (req, res) => {
       return res.status(400).json({ error: "Ogiltig produktgrupp." });
     set("group_id", groupId);
   }
+  if (body.stock_goal !== undefined) {
+    const goal = stockGoalValue(body.stock_goal);
+    if (goal === undefined)
+      return res.status(400).json({ error: "Ogiltigt lagermål." });
+    set("stock_goal", goal);
+  }
   if (req.file) set("image", req.file.path);
   if (!assignments.length)
     return res.status(400).json({ error: "Inga ändringar." });
@@ -262,6 +270,14 @@ router.put("/:id", upload.single("image"), async (req, res) => {
       return res.status(400).json({ error: "Ogiltig tidigare grupp." });
     values.push(expected);
     where += " AND group_id IS NOT DISTINCT FROM $" + values.length;
+  }
+  // Två makers får inte av misstag skriva över varandras mål.
+  if (body.stock_goal !== undefined && body.expectedStockGoal !== undefined) {
+    const expected = stockGoalValue(body.expectedStockGoal);
+    if (expected === undefined)
+      return res.status(400).json({ error: "Ogiltigt tidigare lagermål." });
+    values.push(expected);
+    where += " AND stock_goal IS NOT DISTINCT FROM $" + values.length;
   }
   try {
     const result = await pool.query(

@@ -12,7 +12,6 @@ import {
 
 export default function InventoryEditDialog({
   product,
-  categories = [],
   makers = [],
   variantGroups = [],
   groupsAvailable = false,
@@ -51,9 +50,7 @@ export default function InventoryEditDialog({
     !imageError &&
     (Object.keys(fields).length || image);
   const categoryOptions = [
-    ...new Set(
-      [...inventoryCategories, ...categories, product.category].filter(Boolean),
-    ),
+    ...new Set([...inventoryCategories, product.category].filter(Boolean)),
   ];
   const makerOptions = [
     ...new Set(
@@ -202,7 +199,12 @@ export default function InventoryEditDialog({
                 >
                   <option value="">Välj kategori</option>
                   {categoryOptions.map((value) => (
-                    <option key={value}>{value}</option>
+                    <option key={value} value={value}>
+                      {value}
+                      {!inventoryCategories.includes(value)
+                        ? " (tidigare)"
+                        : ""}
+                    </option>
                   ))}
                 </select>
               </div>

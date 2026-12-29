@@ -152,3 +152,50 @@ test("en tom grupp kan visas och en saknad grupp döljer inte befintliga produkt
     orphan.id,
   );
 });
+
+test("lagermål räknas från aktuellt saldo utan att påverka slutsålda", async () => {
+  const {
+    parseStockGoal,
+    stockGoalProgress,
+    totalRemainingToMake,
+    inventoryCategories,
+  } = await import("../src/components/inventory/inventoryUtils.js");
+  const bee = {
+    name: "Bee Plushie",
+    quantity: 2,
+    stock_goal: 10,
+    category: "Plushies",
+  };
+  assert.deepEqual(inventoryCategories, [
+    "Keychains",
+    "Plushies",
+    "Stickers",
+    "Övrigt",
+  ]);
+  assert.deepEqual(stockGoalProgress(bee), {
+    goal: 10,
+    quantity: 2,
+    remaining: 8,
+    percent: 20,
+  });
+  assert.equal(stockGoalProgress({ ...bee, quantity: 1 }).remaining, 9);
+  assert.equal(stockGoalProgress({ ...bee, quantity: 12 }).remaining, 0);
+  assert.equal(stockGoalProgress({ ...bee, quantity: 12 }).percent, 100);
+  assert.equal(stockGoalProgress({ ...bee, stock_goal: null }), null);
+  assert.equal(
+    totalRemainingToMake([bee, { ...bee, quantity: 11 }, products[0]]),
+    8,
+  );
+  assert.deepEqual(
+    filterInventory([bee, products[0], products[1]], { stock: "goal" }),
+    [bee],
+  );
+  assert.deepEqual(filterInventory([bee, products[1]], { stock: "empty" }), [
+    products[1],
+  ]);
+  assert.equal(filterInventory(products, { category: "Pins" }).length, 1);
+  assert.equal(parseStockGoal(""), null);
+  assert.equal(parseStockGoal("10"), 10);
+  for (const bad of ["0", "-1", "2.5", "2147483648", "a"])
+    assert.equal(parseStockGoal(bad), undefined);
+});
