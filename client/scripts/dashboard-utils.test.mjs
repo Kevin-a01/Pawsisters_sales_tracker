@@ -6,6 +6,7 @@ import {
   stockOverview,
   commissionOverview,
   checklistOverview,
+  salesBreakdown,
 } from "../src/components/dashboard/dashboardUtils.js";
 
 test("aktiv försäljning summerar alla ännu ej lagrade rader, även utan konvent", () => {
@@ -103,4 +104,22 @@ test("checklistan räknar endast uppgifter för den hämtade dagen", () => {
     completed: 0,
     pending: [],
   });
+});
+
+test("Widgetar för betalsätt och maker återanvänder försäljningens summeringar", () => {
+  const overview = salesBreakdown([
+    { price: 10.01, maker: "T-M", payment: "Swish" },
+    { price: 20, maker: "T", payment: "Kort" },
+    { price: 30, maker: "M", payment: "Swish, Kontant" },
+  ]);
+  assert.deepEqual(overview.makers, [
+    { maker: "T", amount: 25.01 },
+    { maker: "M", amount: 35 },
+  ]);
+  assert.deepEqual(overview.payments, [
+    { name: "Swish", amount: 10.01 },
+    { name: "Kort", amount: 20 },
+    { name: "Kontant", amount: 0 },
+    { name: "Kombinerade / övriga", amount: 30 },
+  ]);
 });

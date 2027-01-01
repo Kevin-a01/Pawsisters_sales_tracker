@@ -4,13 +4,13 @@ import {
   inventoryStatusCounts,
   stockStatus,
   inventoryTotals,
-  totalRemainingToMake
+  totalRemainingToMake,
 } from "../inventory/inventoryUtils.js";
 import {
   saleInventoryLabel,
   withSaleInventoryGroups,
 } from "../sales/salesInventoryUtils.js";
-import { sumSales } from "../sales/salesUtils.js";
+import { makerTotal, paymentTotals, sumSales } from "../sales/salesUtils.js";
 
 export function activeOverview(conventions, sales) {
   const active = conventions.map((con) => ({
@@ -52,12 +52,13 @@ export function stockOverview(products, groups) {
         Number(a.quantity) - Number(b.quantity) ||
         saleInventoryLabel(a).localeCompare(saleInventoryLabel(b), "sv"),
     );
-  const totals = inventoryTotals(products)
+  const totals = inventoryTotals(products);
   return {
-    ...counts, attention,
+    ...counts,
+    attention,
     quantity: totals.quantity,
     value: totals.ore / 100,
-    remaining: totalRemainingToMake(products)
+    remaining: totalRemainingToMake(products),
   };
 }
 export function commissionOverview(items) {
@@ -80,5 +81,17 @@ export function checklistOverview(tasks) {
     count: tasks.length,
     completed: tasks.length - pending.length,
     pending,
+  };
+}
+
+// Använd befintliga försäljningsberäkningar: T-M delas i hela ören och
+// kombinerade betalsätt räknas bara en gång. Endast aktiva, ej lagrade försäljningar.
+export function salesBreakdown(sales) {
+  return {
+    payments: paymentTotals(sales),
+    makers: ["T", "M"].map((maker) => ({
+      maker,
+      amount: makerTotal(sales, maker),
+    })),
   };
 }
