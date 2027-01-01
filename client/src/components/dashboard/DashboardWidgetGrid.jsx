@@ -43,7 +43,7 @@ export default function DashboardWidgetGrid({ heading, actions, widgets }) {
   const [announcement, setAnnouncement] = useState("");
   const [notice, setNotice] = useState("");
   const gridRef = useRef(null);
-  // Pointer capture fungerar med både mus och touch. Bara handtaget blockerar scroll.
+  // Pointer capture fungerar med både mus och touch. Hela kortet är dragytan i redigeringsläget.
   const drag = useRef(null);
   const editing = draft !== null;
   const order = draft ?? saved;
@@ -105,7 +105,7 @@ export default function DashboardWidgetGrid({ heading, actions, widgets }) {
     );
   }
 
-  // Hitta kortet under pekaren, även när griphandtaget har pointer capture.
+  // Hitta kortet under pekaren, även när dragytan har pointer capture.
   function findTarget(x, y) {
     const target = document
       .elementFromPoint(x, y)
@@ -140,8 +140,12 @@ export default function DashboardWidgetGrid({ heading, actions, widgets }) {
   function startDrag(event, id) {
     if (!editing || !event.isPrimary || event.button !== 0 || drag.current)
       return;
+    // Krysset och pilarna ska fungera som knappar, inte starta en dragning.
+    const button = event.target.closest("button");
+    if (button && !button.hasAttribute("data-drag-handle")) return;
+
     event.preventDefault();
-    event.currentTarget.focus({ preventScroll: true });
+    if (button) button.focus({ preventScroll: true });
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = {
       id,
@@ -202,11 +206,14 @@ export default function DashboardWidgetGrid({ heading, actions, widgets }) {
                 widgetar
               </h2>
               <p className="mt-1 text-sm text-[#986c84]">
-                Dra i handtaget till ett annat kort eller använd pilarna. Dölj
-                kort med krysset.
+                Dra var som helst på ett kort till dess nya plats eller använd
+                pilarna. Dölj kort med krysset.
               </p>
               <p className="mt-1 text-xs text-[#986c84]">
                 Layouten sparas på den här enheten.
+              </p>
+              <p className="mt-1 text-xs text-[#986c84] md:hidden">
+                Scrolla mellan korten eller längs sidans kanter.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -282,11 +289,16 @@ export default function DashboardWidgetGrid({ heading, actions, widgets }) {
           <div
             key={id}
             data-dashboard-widget={id}
+            onPointerDown={(event) => startDrag(event, id)}
+            onPointerMove={pointerMove}
+            onPointerUp={endDrag}
+            onPointerCancel={cancelDrag}
+            onLostPointerCapture={cancelDrag}
             className={
               widthClass(index, order.length) +
               " flex min-w-0 flex-col rounded-3xl " +
               (editing
-                ? "border-2 border-dashed border-[#edcada] bg-[#fce5ed]/50 p-1.5 "
+                ? "touch-none cursor-grab select-none active:cursor-grabbing border-2 border-dashed border-[#edcada] bg-[#fce5ed]/50 p-1.5 "
                 : "") +
               (dragView?.id === id ? "opacity-55 " : "") +
               (dragView?.target === id && dragView.id !== id
@@ -306,11 +318,7 @@ export default function DashboardWidgetGrid({ heading, actions, widgets }) {
                     smallButton +
                     " touch-none cursor-grab select-none active:cursor-grabbing"
                   }
-                  onPointerDown={(event) => startDrag(event, id)}
-                  onPointerMove={pointerMove}
-                  onPointerUp={endDrag}
-                  onPointerCancel={cancelDrag}
-                  onLostPointerCapture={cancelDrag}
+                  data-drag-handle=""
                   onKeyDown={(event) => {
                     if (
                       [
@@ -363,7 +371,15 @@ export default function DashboardWidgetGrid({ heading, actions, widgets }) {
                 </button>
               </div>
             )}
-            <div className="flex min-w-0 flex-1 flex-col [&>section]:flex-1">
+            {/* I redigeringsläget är innehållet en dragyta, inte navigationslänkar.
+                inert gör även länkarna inuti kortet otillgängliga för tangentbord. */}
+            <div
+              inert={editing}
+              className={
+                "flex min-w-0 flex-1 flex-col [&>section]:flex-1 " +
+                (editing ? "pointer-events-none" : "")
+              }
+            >
               {widgets[id]}
             </div>
           </div>
