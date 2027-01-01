@@ -9,6 +9,7 @@ import {
   checklistOverview,
   commissionOverview,
   stockOverview,
+  salesBreakdown,
   upcomingOverview,
 } from "./dashboardUtils";
 
@@ -47,7 +48,10 @@ export default function useDashboardData(today, refresh) {
         salesRequest("/cons/active"),
         salesRequest("/products"),
       ]);
-      return activeOverview(conventions, sales);
+      return {
+        ...activeOverview(conventions, sales),
+        ...salesBreakdown(sales),
+      };
     });
     load("stock", async () => {
       const [products, groups] = await Promise.all([
