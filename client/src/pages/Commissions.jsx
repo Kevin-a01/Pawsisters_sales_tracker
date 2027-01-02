@@ -37,6 +37,8 @@ import {
 import {
   commissionMakers,
   commissionTotals,
+  commissionYear,
+  commissionYears,
   filterCommissions,
 } from "../components/commissions/commissionUtils";
 
@@ -46,6 +48,7 @@ export default function Commissions() {
   const [items, setItems] = useState([]);
   const [query, setQuery] = useState("");
   const [maker, setMaker] = useState("");
+  const [year, setYear] = useState("");
   const [sort, setSort] = useState("newest");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -86,13 +89,23 @@ export default function Commissions() {
     return () => clearTimeout(timeout);
   }, [notice]);
 
-  const openCount = items.filter((item) => !item.archived_at).length;
-  const archivedCount = items.length - openCount;
-  // Summeringar gäller hela den valda vyn, inte bara den aktuella resultatsidan.
-  const totals = commissionTotals(
-    items.filter((item) => Boolean(item.archived_at) === archived),
+  // Samma årsval finns i båda vyerna, även när ett visst år saknar beställningar.
+  const years = commissionYears(items);
+  if (year && !years.includes(year)) years.push(year);
+  const yearItems = items.filter(
+    (item) => !year || commissionYear(item) === year,
   );
-  const filtered = filterCommissions(items, { archived, query, maker, sort });
+  const openCount = yearItems.filter((item) => !item.archived_at).length;
+  const archivedCount = yearItems.length - openCount;
+  // Summeringar omfattar alla matchande beställningar, före paginering.
+  const filtered = filterCommissions(items, {
+    archived,
+    query,
+    maker,
+    year,
+    sort,
+  });
+  const totals = commissionTotals(filtered);
   const pageSize = 12;
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pages);
@@ -151,6 +164,7 @@ export default function Commissions() {
       changeView(false);
       setQuery("");
       setMaker("");
+      setYear("");
       setSort("newest");
     }
     setDialog(null);
@@ -279,12 +293,13 @@ export default function Commissions() {
         ))}
       </div>
       <p className="mt-2 text-xs text-[#986c84]">
-        Beställningsvärden och fördelning, inte registrerade betalningar.
+        Beställningsvärden och fördelning för {year || "alla år"}, utifrån valda
+        filter. Inte registrerade betalningar.
       </p>
 
       <section className={panel + " mt-5"}>
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <div className="relative min-w-0">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="relative col-span-2 min-w-0 sm:col-span-1">
             <Search
               size={17}
               className="pointer-events-none absolute left-3 top-3 text-[#b68b9e]"
@@ -301,7 +316,23 @@ export default function Commissions() {
             />
           </div>
           <select
-            className={field}
+            className={field + " min-w-0"}
+            aria-label="Filtrera år"
+            value={year}
+            onChange={(event) => {
+              setYear(event.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">Alla år</option>
+            {years.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+          <select
+            className={field + " min-w-0"}
             aria-label="Sortera commissions"
             value={sort}
             onChange={(event) => {
@@ -340,13 +371,14 @@ export default function Commissions() {
               </button>
             ))}
           </div>
-          {(query || maker) && (
+          {(query || maker || year) && (
             <button
               type="button"
               className="text-sm font-medium text-[#a75e81] underline"
               onClick={() => {
                 setQuery("");
                 setMaker("");
+                setYear("");
                 setPage(1);
               }}
             >
@@ -390,13 +422,13 @@ export default function Commissions() {
             <ClipboardList size={30} className="mx-auto mb-2 text-[#ae6b8c]" />
           )}
           <p className="font-semibold">
-            {query || maker
+            {query || maker || year
               ? "Inga matchande commissions ♡"
               : archived
                 ? "Inga lagrade commissions ännu ♡"
                 : "Inga pågående commissions ♡"}
           </p>
-          {!archived && !query && !maker && (
+          {!archived && !query && !maker && !year && (
             <button
               type="button"
               className={primary + " mt-4"}

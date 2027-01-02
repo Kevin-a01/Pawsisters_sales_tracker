@@ -80,6 +80,13 @@ let commissions = [
   id:80+i,title,description,price,maker,created_at:daysAgo(created),
   archived_at:archived===null?null:daysAgo(archived),version:1,
 }));
+// Äldre commissions för att kunna prova årsfiltret oavsett när demon startas.
+const demoYear = today.getFullYear();
+commissions.push(
+  {id:85,title:"Äldre pågående beställning",description:"Exempel från förra året.",price:125,maker:"T",created_at:new Date(demoYear-1,5,15,12).toISOString(),archived_at:null,version:1},
+  {id:86,title:"Äldre lagrad beställning",description:"Exempel från ett tidigare år.",price:200,maker:"M",created_at:new Date(demoYear-2,5,15,12).toISOString(),archived_at:new Date(demoYear-2,6,1,12).toISOString(),version:1},
+  {id:87,title:"Beställning över årsskiftet",description:"Skapad förra året och lagrad i år.",price:300,maker:"T-M",created_at:new Date(demoYear-1,11,15,12).toISOString(),archived_at:new Date(demoYear,0,1,0).toISOString(),version:1},
+);
 // En separat utgiftslista, med exempel från flera år. Ingen kontakt med Railway.
 let expenses = [
   { id: 90, title: "Garn och fyllning", amount: 249.90, expense_date: "2026-12-10", maker: "T", notes: "Material till plushies", version: 1 },
