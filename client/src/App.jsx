@@ -20,6 +20,7 @@ import ConYear from "./pages/ConYear";
 import SalesArchive from "./pages/SalesArchive";
 import Commissions from "./pages/Commissions";
 import Dashboard from "./pages/Dashboard";
+import Expenses from "./pages/Expenses";
 
 // Gamla bokmärken för veckor och månader fortsätter att öppna kalendern.
 function Home() {
@@ -45,6 +46,7 @@ function App() {
           <Route path="/sales-details/:conId" element={<SalesDetail />} />
           <Route path="/inventory" element={<Inventory />} />
           <Route path="/commissions" element={<Commissions />} />
+          <Route path="/expenses" element={<Expenses />} />
           <Route path="/calendar/:date" element={<CalendarDetailPage />} />
           <Route path="/add-monthly-note" element={<AddMonthlyNotes />} />
           <Route path="/calendar/:date/edit/:eventId" element={<AddEvent />} />
