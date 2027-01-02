@@ -71,19 +71,26 @@ export default function SalesLayout({ children, section = "sales" }) {
           </div>
           <nav
             aria-label="Huvudmeny"
-            className="mt-4 grid grid-cols-2 gap-1 min-[375px]:grid-cols-3 sm:flex sm:flex-wrap sm:gap-2"
+            className="mt-4 grid grid-cols-12 gap-1 rounded-2xl border border-[#f7dce5] bg-[#FEF2F6]/70 p-1 sm:flex sm:flex-wrap sm:gap-2 sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0"
           >
-            {links.map(({ to, text, Icon, section: linkSection }) => {
+            {links.map(({ to, text, Icon, section: linkSection }, index) => {
               const selected = linkSection === section;
+              // Mobil: fyra jämnbreda knappar överst, tre på andra raden.
+              // Desktop använder fortfarande den vanliga horisontella menyn.
+              const mobileSpan = index < 4 ? "col-span-3" : "col-span-4";
               return (
                 <NavLink
                   key={to}
                   to={to}
                   end={to === "/"}
-                  className={`inline-flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-1 py-2 text-[13px] font-medium transition-colors sm:justify-start sm:gap-2 sm:px-4 sm:text-sm ${selected ? "bg-[#FCD4DF] text-[#86546e]" : "text-[#986c84] hover:bg-[#FEF2F6]"}`}
+                  className={`${mobileSpan} inline-flex min-h-13 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1.5 text-center text-[11px] font-medium leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c54477] min-[360px]:text-xs sm:min-h-0 sm:flex-row sm:justify-start sm:gap-2 sm:px-4 sm:py-2 sm:text-sm sm:leading-5 ${selected ? "bg-[#FCD4DF] text-[#86546e]" : "text-[#986c84] hover:bg-[#FEF2F6]"}`}
                 >
-                  {createElement(Icon, { size: 17, "aria-hidden": true })}
-                  {text}
+                  {createElement(Icon, {
+                    size: 17,
+                    className: "h-5 w-5 shrink-0 sm:h-[17px] sm:w-[17px]",
+                    "aria-hidden": true,
+                  })}
+                  <span className="min-w-0 break-words">{text}</span>
                 </NavLink>
               );
             })}
