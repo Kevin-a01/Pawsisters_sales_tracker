@@ -1,5 +1,7 @@
 // Lokal testserver på port 5055. All exempeldata återställs vid omstart.
 import http from "node:http";
+import expenseData from "../../server/utils/expenseData.js";
+const { parseExpense, positiveInteger: expenseInteger } = expenseData;
 const port = 5055;
 let nextId = 100;
 let cons = [{id:1,title:"NärCon Vinter (test)"}];
@@ -78,6 +80,19 @@ let commissions = [
   id:80+i,title,description,price,maker,created_at:daysAgo(created),
   archived_at:archived===null?null:daysAgo(archived),version:1,
 }));
+// Äldre commissions för att kunna prova årsfiltret oavsett när demon startas.
+const demoYear = today.getFullYear();
+commissions.push(
+  {id:85,title:"Äldre pågående beställning",description:"Exempel från förra året.",price:125,maker:"T",created_at:new Date(demoYear-1,5,15,12).toISOString(),archived_at:null,version:1},
+  {id:86,title:"Äldre lagrad beställning",description:"Exempel från ett tidigare år.",price:200,maker:"M",created_at:new Date(demoYear-2,5,15,12).toISOString(),archived_at:new Date(demoYear-2,6,1,12).toISOString(),version:1},
+  {id:87,title:"Beställning över årsskiftet",description:"Skapad förra året och lagrad i år.",price:300,maker:"T-M",created_at:new Date(demoYear-1,11,15,12).toISOString(),archived_at:new Date(demoYear,0,1,0).toISOString(),version:1},
+);
+// En separat utgiftslista, med exempel från flera år. Ingen kontakt med Railway.
+let expenses = [
+  { id: 90, title: "Garn och fyllning", amount: 249.90, expense_date: "2026-12-10", maker: "T", notes: "Material till plushies", version: 1 },
+  { id: 91, title: "Bordsavgift", amount: 800, expense_date: "2026-07-24", maker: "T-M", notes: "NärCon", version: 1 },
+  { id: 92, title: "Stickerpapper", amount: 129, expense_date: "2025-11-01", maker: "M", notes: "", version: 1 },
+];
 const commissionInteger = value => {
   const number=Number(value);
   return ["string","number"].includes(typeof value)&&/^\d+$/.test(String(value))&&Number.isInteger(number)&&number>0&&number<=2147483647?number:null;
@@ -118,6 +133,31 @@ const server = http.createServer(async (req,res)=>{
   const url = new URL(req.url,"http://localhost");
   const path=url.pathname;
   try {
+    if(req.method==="GET"&&path==="/api/expenses")
+      return reply(200,[...expenses].sort((a,b)=>b.expense_date.localeCompare(a.expense_date)||b.id-a.id));
+    if(req.method==="POST"&&path==="/api/expenses"){
+      const data=parseExpense(await readBody(req));
+      if(!data)return reply(400,{error:"Ogiltig utgift."});
+      const expense={id:nextId++,...data,version:1};
+      expenses.push(expense);
+      return reply(201,{expense});
+    }
+    const expenseRoute=path.match(/^\/api\/expenses\/([^/]+)$/);
+    if(expenseRoute && ["PUT","DELETE"].includes(req.method)){
+      const body=await readBody(req);
+      const id=expenseInteger(expenseRoute[1]),version=expenseInteger(body?.version);
+      if(!id||!version)return reply(400,{error:"Ogiltig utgift eller version."});
+      const item=expenses.find(row=>row.id===id&&row.version===version);
+      if(!item)return reply(409,{code:"EXPENSE_CHANGED",error:"Utgiften har ändrats eller saknas."});
+      if(req.method==="DELETE"){
+        expenses=expenses.filter(row=>row.id!==id);
+        return reply(200,{id});
+      }
+      const data=parseExpense(body);
+      if(!data)return reply(400,{error:"Ogiltig utgift."});
+      Object.assign(item,data,{version:item.version+1});
+      return reply(200,{expense:item});
+    }
     if(req.method==="GET"&&path==="/api/commissions")
       return reply(200,[...commissions].sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id-a.id));
     if(req.method==="POST"&&path==="/api/commissions"){

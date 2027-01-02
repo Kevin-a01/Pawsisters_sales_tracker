@@ -9,6 +9,7 @@ import {
   ClipboardList,
   LayoutDashboard,
   ShoppingBag,
+  ReceiptText,
 } from "lucide-react";
 
 const links = [
@@ -20,6 +21,7 @@ const links = [
     section: "sales",
   },
   { to: "/sales-archive", text: "Lagring", Icon: Archive, section: "archive" },
+  { to: "/expenses", text: "Utgifter", Icon: ReceiptText, section: "expenses" },
   {
     to: "/calendar",
     text: "Kalender",

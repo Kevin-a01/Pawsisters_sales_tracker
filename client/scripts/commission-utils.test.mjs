@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   parseCommissionPrice,
   commissionTotals,
+  commissionYear,
+  commissionYears,
   filterCommissions,
 } from "../src/components/commissions/commissionUtils.js";
 
@@ -85,5 +87,67 @@ test("pågående, lagrade, sökning, maker och sortering kan kombineras", () => 
   assert.deepEqual(
     rows.map((row) => row.id),
     [1, 2, 3],
+  );
+});
+
+test("årsfiltret använder skapandeår för pågående och lagringsår för lagrade", () => {
+  const dated = [
+    {
+      ...rows[0],
+      id: 11,
+      created_at: new Date(2025, 11, 31, 23).toISOString(),
+    },
+    { ...rows[1], id: 12, created_at: new Date(2026, 0, 1, 0).toISOString() },
+    {
+      ...rows[2],
+      id: 13,
+      created_at: new Date(2025, 11, 31, 23).toISOString(),
+      archived_at: new Date(2026, 0, 1, 0).toISOString(),
+    },
+    {
+      ...rows[2],
+      id: 14,
+      created_at: new Date(2024, 5, 1, 12).toISOString(),
+      archived_at: new Date(2025, 5, 1, 12).toISOString(),
+    },
+  ];
+  assert.deepEqual(commissionYears(dated), ["2026", "2025"]);
+  assert.equal(commissionYear(dated[2]), "2026");
+  assert.equal(commissionYear({ created_at: null }), "");
+  assert.equal(commissionYear({ created_at: "invalid" }), "");
+  assert.deepEqual(
+    filterCommissions(dated, { year: "2025" }).map((row) => row.id),
+    [11],
+  );
+  assert.deepEqual(
+    filterCommissions(dated, { year: "2026" }).map((row) => row.id),
+    [12],
+  );
+  assert.deepEqual(
+    filterCommissions(dated, { archived: true, year: "2025" }).map(
+      (row) => row.id,
+    ),
+    [14],
+  );
+  assert.deepEqual(
+    filterCommissions(dated, { archived: true, year: "2026" }).map(
+      (row) => row.id,
+    ),
+    [13],
+  );
+  assert.deepEqual(
+    filterCommissions(dated, { archived: true, year: "2024" }),
+    [],
+  );
+  assert.deepEqual(
+    commissionTotals(
+      filterCommissions(dated, { year: "2025", maker: "T-M", query: "rosa" }),
+    ),
+    { count: 1, total: 30.01, T: 15.01, M: 15 },
+  );
+  assert.equal(
+    commissionTotals(filterCommissions(dated, { year: "2026", maker: "T" }))
+      .total,
+    0,
   );
 });

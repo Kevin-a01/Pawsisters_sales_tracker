@@ -24,13 +24,31 @@ export function commissionDate(value) {
     ? date.toLocaleDateString("sv-SE", { dateStyle: "medium" })
     : "–";
 }
+// Samma datum som visas på kortet: skapad för pågående, lagrad för historik.
+function commissionViewDate(item) {
+  return item.archived_at || item.created_at;
+}
+
+export function commissionYear(item) {
+  const value = commissionViewDate(item);
+  if (!value) return "";
+  const date = new Date(value);
+  // Använd samma lokala kalenderår som commissionDate visar i webbläsaren.
+  return Number.isFinite(date.getTime()) ? String(date.getFullYear()) : "";
+}
+
+export function commissionYears(items) {
+  return [...new Set(items.map(commissionYear).filter(Boolean))].sort(
+    (a, b) => Number(b) - Number(a),
+  );
+}
+
 export function filterCommissions(
   items,
-  { archived = false, query = "", maker = "", sort = "newest" } = {},
+  { archived = false, query = "", maker = "", year = "", sort = "newest" } = {},
 ) {
   const term = query.trim().toLowerCase();
-  const date = (item) =>
-    new Date(archived ? item.archived_at : item.created_at).getTime() || 0;
+  const date = (item) => new Date(commissionViewDate(item)).getTime() || 0;
   const name = (a, b) => a.title.localeCompare(b.title, "sv");
   const comparators = {
     newest: (a, b) => date(b) - date(a),
@@ -43,6 +61,7 @@ export function filterCommissions(
     .filter(
       (item) =>
         Boolean(item.archived_at) === archived &&
+        (!year || commissionYear(item) === year) &&
         (!maker || item.maker === maker) &&
         (String(item.title ?? "")
           .toLowerCase()
