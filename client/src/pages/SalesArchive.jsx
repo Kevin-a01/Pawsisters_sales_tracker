@@ -14,8 +14,11 @@ import SalesLayout, {
   secondary,
 } from "../components/sales/SalesLayout";
 import { salesRequest } from "../components/sales/salesApi";
+import useArchiveMaker from "../components/sales/useArchiveMaker";
 import {
+  filterArchives,
   groupArchives,
+  makers,
   makerTotal,
   money,
   sumSales,
@@ -30,6 +33,7 @@ export default function SalesArchive() {
   const [year, setYear] = useState(initialYear || "");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("new");
+  const { maker, setMaker, makerQuery } = useArchiveMaker();
   useEffect(() => {
     document.title = "Pawsisters – Lagring";
   }, []);
@@ -62,24 +66,18 @@ export default function SalesArchive() {
     .sort()
     .reverse();
   if (initialYear && !years.includes(initialYear)) years.push(initialYear);
-  // År, sökning och sortering bestämmer vilka konvent som visas.
-  const visible = archives
-    .filter(
-      (a) =>
-        (!year || a.date.startsWith(year)) &&
-        a.title.toLowerCase().includes(search.trim().toLowerCase()),
-    )
-    .sort((a, b) =>
-      sort === "old"
-        ? a.date.localeCompare(b.date)
-        : sort === "total"
-          ? sumSales(b.sales) - sumSales(a.sales)
-          : b.date.localeCompare(a.date),
-    );
+  // År, sökning, maker och sortering styr både konventskorten och summeringarna.
+  const visible = filterArchives(archives, {
+    year,
+    query: search,
+    maker,
+    sort,
+  });
+  const totalLabel = maker ? "Försäljning · " + maker : "Total försäljning";
   const allSales = visible.flatMap((a) => a.sales);
   const cards = [
     {
-      label: "Total försäljning",
+      label: totalLabel,
       value: money(sumSales(allSales)),
       Icon: Heart,
       color: "bg-[#FCD4DF] text-[#9b416b]",
@@ -117,17 +115,17 @@ export default function SalesArchive() {
           </div>
         ))}
       </div>
-      <div className="mt-6 flex flex-wrap gap-3">
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
         <input
           aria-label="Sök konvent"
-          className={field + " sm:min-w-64 sm:flex-1"}
+          className={field + " col-span-2 sm:min-w-64 sm:flex-1"}
           placeholder="Sök efter ett tidigare konvent..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
         <select
           aria-label="Filtrera år"
-          className={field + " flex-1 sm:w-auto sm:flex-none"}
+          className={field + " min-w-0 sm:w-auto sm:flex-none"}
           value={year}
           onChange={(e) => setYear(e.target.value)}
         >
@@ -137,8 +135,21 @@ export default function SalesArchive() {
           ))}
         </select>
         <select
+          aria-label="Filtrera maker"
+          className={field + " min-w-0 sm:w-auto sm:flex-none"}
+          value={maker}
+          onChange={(e) => setMaker(e.target.value)}
+        >
+          <option value="">Alla makers</option>
+          {makers.map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </select>
+        <select
           aria-label="Sortera konvent"
-          className={field + " flex-1 sm:w-auto sm:flex-none"}
+          className={field + " col-span-2 min-w-0 sm:w-auto sm:flex-none"}
           value={sort}
           onChange={(e) => setSort(e.target.value)}
         >
@@ -147,6 +158,12 @@ export default function SalesArchive() {
           <option value="total">Högst försäljning</option>
         </select>
       </div>
+      {maker && (
+        <p className="mt-3 text-xs text-[#986c84]" role="status">
+          Visar försäljningar registrerade på {maker}. Gemensam försäljning
+          visas under T-M.
+        </p>
+      )}
       <h2 className="mb-4 mt-7 text-xl font-bold text-[#86546e]">
         Sparade försäljningar
       </h2>
@@ -173,7 +190,7 @@ export default function SalesArchive() {
           {visible.map((a) => (
             <Link
               key={a.id}
-              to={`/sales-details/${a.id}`}
+              to={`/sales-details/${a.id}${makerQuery}`}
               className={
                 panel + " block transition-colors hover:border-[#d99ab8]"
               }
@@ -197,7 +214,7 @@ export default function SalesArchive() {
                 <ChevronRight className="shrink-0 text-[#b4879e]" size={18} />
               </div>
               <div className="mt-4 rounded-2xl bg-[#FEF2F6] p-4">
-                <p className="text-xs text-[#986c84]">Total försäljning</p>
+                <p className="text-xs text-[#986c84]">{totalLabel}</p>
                 <p className="mt-1 text-2xl font-bold text-[#86546e]">
                   {money(sumSales(a.sales))}
                 </p>

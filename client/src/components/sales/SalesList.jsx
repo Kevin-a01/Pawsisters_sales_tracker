@@ -30,9 +30,13 @@ export default function SalesList({
   onDelete,
   archived = false,
   loading = false,
+  makerFilter,
+  onMakerChange,
 }) {
   const [query, setQuery] = useState("");
-  const [maker, setMaker] = useState("");
+  // Aktiv försäljning behåller sitt lokala filter, lagring styr valet via URL:en.
+  const [localMaker, setLocalMaker] = useState("");
+  const maker = makerFilter ?? localMaker;
   const [payment, setPayment] = useState("");
   const [date, setDate] = useState("");
   const [page, setPage] = useState(1);
@@ -86,7 +90,8 @@ export default function SalesList({
             type="button"
             aria-pressed={maker === value}
             onClick={() => {
-              setMaker(value);
+              if (onMakerChange) onMakerChange(value);
+              else setLocalMaker(value);
               setPage(1);
             }}
             className={`rounded-full border border-[#FCD4DF] px-3 py-2 text-xs font-semibold ${maker === value ? "bg-[#FCD4DF] text-[#86546e]" : "bg-white text-[#986c84] hover:bg-[#FEF2F6]"}`}
